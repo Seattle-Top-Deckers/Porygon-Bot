@@ -82,8 +82,8 @@ Do this once per bot. Use a separate bot (and token) for local testing so you ne
    slash commands appear.
 6. Create the channel the bot will post in (for example `#events`) and make sure the bot's role can view it, send
    messages and embed links there.
-7. Optional, for a single-server deployment: in Discord, turn on **User Settings → Advanced → Developer Mode**,
-   then right-click your server icon and choose **Copy Server ID**. See `DISCORD_COMMAND_GUILD_ID` below.
+7. Optional, to register commands to specific servers: in Discord, turn on **User Settings → Advanced → Developer
+   Mode**, then right-click each server icon and choose **Copy Server ID**. See `DISCORD_COMMAND_GUILD_ID` below.
 
 ## 4. Deploy
 
@@ -104,7 +104,7 @@ Set these values in `.env`:
 | `DISCORD_TOKEN` | The token from step 3 | Required. The bot refuses to start without it. |
 | `DATABASE_PATH` | `/data/porygonbot.db` | Keep this as is. It must be under `/data`, which is the mounted volume. |
 | `EVENT_SYNC_INTERVAL` | `06:00:00` | How often cached events are posted to servers (`hh:mm:ss`, minimum `00:05:00`). It does not contact PokéData. |
-| `DISCORD_COMMAND_GUILD_ID` | Your Server ID, or empty | Set it to register slash commands to that one server, which takes effect instantly. Leave empty to register globally; global commands can take up to an hour to appear. |
+| `DISCORD_COMMAND_GUILD_ID` | One or more Server IDs separated by commas, or empty | Set it to register slash commands to those servers only, which takes effect instantly, for example `123456789012345678,987654321098765432`. Leave empty to register globally; global commands can take up to an hour to appear. An entry that is not a valid ID stops the bot at startup. |
 
 Optional PokéData tuning (for example `PokeData__RefreshInterval=12:00:00`) goes in the same file. The README's
 [Environment variables](../README.md#environment-variables) section lists every setting and its default.
@@ -127,7 +127,7 @@ A healthy start shows, in order:
 ```
 Database ready at /data/porygonbot.db
 Discord connected as <your bot> in N guild(s)
-Slash commands registered to guild <id>        (or: Slash commands registered globally)
+Slash commands registered to guild <id>        (one line per ID, or: Slash commands registered globally)
 ```
 
 Press `Ctrl+C` to stop following logs. The bot keeps running.
@@ -168,6 +168,21 @@ Check it worked:
 - `/eventbot diagnostics` shows the PokéData cache for your area: health, last refresh and how many events match.
 - `/events upcoming` lists what has been posted.
 - `/events near location:Seattle, WA` runs a live search (limited to one per user every 30 seconds).
+
+## Testing in a separate server
+
+To try changes without touching the live community server, run a second copy of the bot against a test server:
+
+1. Create a second Discord application and bot (step 3) and invite it only to your test server. A separate token
+   keeps the test bot out of the live server entirely.
+2. Run it locally or on another host with its own `.env` and its own database file, so live posts and settings
+   are never changed. Set `DISCORD_COMMAND_GUILD_ID` to the test server's ID so commands appear instantly.
+3. Configure the test server with `/eventbot configure` (step 5). Posting is per server, so only servers that
+   have an enabled configuration get events.
+
+One bot can also serve several servers at once with instant commands: list every Server ID, separated by commas,
+in `DISCORD_COMMAND_GUILD_ID`. Servers left out of the list do not get the slash commands, but they still get
+event posts if they have an enabled configuration.
 
 ## Example: an Azure VM
 

@@ -158,7 +158,7 @@ Per-event changes are logged at `Debug` only.
 | `DISCORD_TOKEN` | yes | | Bot token. Never logged. |
 | `DATABASE_PATH` | no | `data/porygonbot.db` (`/data/porygonbot.db` in Docker) | SQLite file; directory is created |
 | `EVENT_SYNC_INTERVAL` | no | `06:00:00` | `hh:mm:ss`, minimum `00:05:00`. How often cached events are posted to servers. Does not contact PokéData. |
-| `DISCORD_COMMAND_GUILD_ID` | no | | Register commands to one server (instant). Empty = global. |
+| `DISCORD_COMMAND_GUILD_ID` | no | | Comma-separated Server IDs to register commands to (instant), e.g. `111,222`. Empty = global. |
 
 PokéData settings live in `src/PorygonBot.Bot/appsettings.json` under `PokeData`. Override with env vars such
 as `PokeData__RefreshInterval=12:00:00`. All have defaults; existing deployments need no new settings.

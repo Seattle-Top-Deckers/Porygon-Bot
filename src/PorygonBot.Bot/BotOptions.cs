@@ -10,8 +10,10 @@ public sealed class BotOptions
     /// <summary>How often cached events are matched to guilds and posted. Does not contact PokéData.</summary>
     public required TimeSpan EventSyncInterval { get; init; }
 
-    /// <summary>When set, slash commands register to this guild only (instant; for development).</summary>
-    public ulong? CommandGuildId { get; init; }
+    /// <summary>
+    /// When not empty, slash commands register to these guilds only (instant). Empty registers globally.
+    /// </summary>
+    public IReadOnlyList<ulong> CommandGuildIds { get; init; } = [];
 
     public static BotOptions FromConfiguration(IConfiguration configuration)
     {
@@ -35,14 +37,7 @@ public sealed class BotOptions
             throw new InvalidOperationException("EVENT_SYNC_INTERVAL must be at least 00:05:00.");
         }
 
-        ulong? commandGuildId = null;
-        var guildText = configuration["DISCORD_COMMAND_GUILD_ID"];
-        if (!string.IsNullOrWhiteSpace(guildText))
-        {
-            commandGuildId = ulong.TryParse(guildText, out var id)
-                ? id
-                : throw new InvalidOperationException($"DISCORD_COMMAND_GUILD_ID '{guildText}' is not a valid ID.");
-        }
+        var commandGuildIds = ParseGuildIds(configuration["DISCORD_COMMAND_GUILD_ID"]);
 
         var databasePath = configuration["DATABASE_PATH"];
 
@@ -51,7 +46,36 @@ public sealed class BotOptions
             DiscordToken = token,
             DatabasePath = string.IsNullOrWhiteSpace(databasePath) ? "data/porygonbot.db" : databasePath,
             EventSyncInterval = interval,
-            CommandGuildId = commandGuildId,
+            CommandGuildIds = commandGuildIds,
         };
+    }
+
+    /// <summary>
+    /// Parses a comma-separated list of Discord server IDs. Blank entries are skipped and duplicates removed;
+    /// any other entry that is not a valid ID stops startup.
+    /// </summary>
+    private static IReadOnlyList<ulong> ParseGuildIds(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return [];
+        }
+
+        var ids = new List<ulong>();
+        foreach (var part in text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!ulong.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id == 0)
+            {
+                throw new InvalidOperationException(
+                    $"DISCORD_COMMAND_GUILD_ID entry '{part}' is not a valid ID. Use a comma-separated list of Server IDs.");
+            }
+
+            if (!ids.Contains(id))
+            {
+                ids.Add(id);
+            }
+        }
+
+        return ids;
     }
 }
