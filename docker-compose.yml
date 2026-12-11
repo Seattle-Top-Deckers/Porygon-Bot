@@ -1,3 +1,5 @@
+name: porygon-bot
+
 services:
   bot:
     build: .

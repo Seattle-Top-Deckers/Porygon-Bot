@@ -1,4 +1,4 @@
-# Graph Report - leaguescout  (2026-10-06)
+# Graph Report - porygonbot  (2026-10-06)
 
 ## Corpus Check
 - Corpus is ~17,373 words - fits in a single context window. You may not need a graph.
@@ -51,7 +51,7 @@
 1. `PokemonEvent` - 71 edges
 2. `GuildConfiguration` - 34 edges
 3. `EventSearchCriteria` - 28 edges
-4. `LeagueScout.Domain` - 28 edges
+4. `PorygonBot.Domain` - 28 edges
 5. `GuildEventMessage` - 24 edges
 6. `NearbySearchTests` - 24 edges
 7. `AppDbContext` - 23 edges
@@ -61,29 +61,29 @@
 
 ## Surprising Connections (you probably didn't know these)
 - `Polite Polling Policy` --rationale_for--> `EventSyncWorker`  [INFERRED]
-  docs/pokedata-investigation.md → src/LeagueScout.Bot/Workers/EventSyncWorker.cs
+  docs/pokedata-investigation.md → src/PorygonBot.Bot/Workers/EventSyncWorker.cs
 - `bot-data volume` --shares_data_with--> `AppDbContext`  [INFERRED]
-  docker-compose.yml → src/LeagueScout.Infrastructure/Persistence/AppDbContext.cs
+  docker-compose.yml → src/PorygonBot.Infrastructure/Persistence/AppDbContext.cs
 - `Slash Commands (/events upcoming, mine, near; /eventbot status, configure; /donate)` --shares_data_with--> `GuildConfiguration`  [INFERRED]
-  README.md → src/LeagueScout.Domain/GuildConfiguration.cs
+  README.md → src/PorygonBot.Domain/GuildConfiguration.cs
 - `Event Identity and Deduplication` --rationale_for--> `PokemonEvent`  [EXTRACTED]
-  .claude/discord-bot.prompt.md → src/LeagueScout.Domain/PokemonEvent.cs
+  .claude/discord-bot.prompt.md → src/PorygonBot.Domain/PokemonEvent.cs
 - `PokéData Event Schema` --shares_data_with--> `PokemonEvent`  [INFERRED]
-  docs/pokedata-investigation.md → src/LeagueScout.Domain/PokemonEvent.cs
+  docs/pokedata-investigation.md → src/PorygonBot.Domain/PokemonEvent.cs
 
 ## Import Cycles
 - None detected.
 
 ## Hyperedges (group relationships)
-- **Event Sync Pipeline (provider -> normalize -> upsert -> publish)** — src_leaguescout_bot_workers_eventsyncworker_leaguescout_bot_workers_eventsyncworker, src_leaguescout_application_providers_ieventprovider_leaguescout_application_providers_ieventprovider, src_leaguescout_infrastructure_pokedata_pokedataeventprovider_leaguescout_infrastructure_pokedata_pokedataeventprovider, docs_pokedata_investigation_events_php, src_leaguescout_domain_pokemonevent_leaguescout_domain_pokemonevent, src_leaguescout_bot_discord_discordeventpublisher_leaguescout_bot_discord_discordeventpublisher [EXTRACTED 1.00]
-- **Persisted Entities with Unique Indexes** — src_leaguescout_domain_pokemonevent_leaguescout_domain_pokemonevent, src_leaguescout_domain_guildconfiguration_leaguescout_domain_guildconfiguration, src_leaguescout_domain_guildeventmessage_leaguescout_domain_guildeventmessage, src_leaguescout_domain_eventrsvp_leaguescout_domain_eventrsvp [EXTRACTED 1.00]
+- **Event Sync Pipeline (provider -> normalize -> upsert -> publish)** — src_porygonbot_bot_workers_eventsyncworker_porygonbot_bot_workers_eventsyncworker, src_porygonbot_application_providers_ieventprovider_porygonbot_application_providers_ieventprovider, src_porygonbot_infrastructure_pokedata_pokedataeventprovider_porygonbot_infrastructure_pokedata_pokedataeventprovider, docs_pokedata_investigation_events_php, src_porygonbot_domain_pokemonevent_porygonbot_domain_pokemonevent, src_porygonbot_bot_discord_discordeventpublisher_porygonbot_bot_discord_discordeventpublisher [EXTRACTED 1.00]
+- **Persisted Entities with Unique Indexes** — src_porygonbot_domain_pokemonevent_porygonbot_domain_pokemonevent, src_porygonbot_domain_guildconfiguration_porygonbot_domain_guildconfiguration, src_porygonbot_domain_guildeventmessage_porygonbot_domain_guildeventmessage, src_porygonbot_domain_eventrsvp_porygonbot_domain_eventrsvp [EXTRACTED 1.00]
 - **Caveman Rules Distributed Across IDE Agents** — agents_caveman_rules, clinerules_caveman_rules, github_copilot_instructions_caveman_rules, opencode_agents_caveman_rules, windsurf_rules_caveman_rules [INFERRED 0.95]
 
 ## Communities (40 total, 14 thin omitted)
 
 ### Community 0 - "Namespaces & Package Imports"
 Cohesion: 0.05
-Nodes (21): LeagueScout.Application.Sync, LeagueScout.Domain, LeagueScout.Application.Queries, LeagueScout.Infrastructure.Persistence.Migrations, LeagueScout.Bot.Discord.Modules, LeagueScout.Application.Guilds, LeagueScout.Application, LeagueScout.Application.Persistence (+13 more)
+Nodes (21): PorygonBot.Application.Sync, PorygonBot.Domain, PorygonBot.Application.Queries, PorygonBot.Infrastructure.Persistence.Migrations, PorygonBot.Bot.Discord.Modules, PorygonBot.Application.Guilds, PorygonBot.Application, PorygonBot.Application.Persistence (+13 more)
 
 ### Community 1 - "Nearby Event Search & Geocoding"
 Cohesion: 0.06
@@ -175,7 +175,7 @@ Nodes (5): BotOptions, CommandGuildId, DatabasePath, DiscordToken, EventSyncInte
 
 ### Community 29 - "Launch Settings"
 Cohesion: 0.25
-Nodes (7): DOTNET_ENVIRONMENT, commandName, dotnetRunMessages, environmentVariables, profiles, LeagueScout.Bot, $schema
+Nodes (7): DOTNET_ENVIRONMENT, commandName, dotnetRunMessages, environmentVariables, profiles, PorygonBot.Bot, $schema
 
 ### Community 31 - "Caveman Agent Rule Files"
 Cohesion: 0.29
