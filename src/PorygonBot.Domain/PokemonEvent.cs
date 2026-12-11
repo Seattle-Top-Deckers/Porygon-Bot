@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace PorygonBot.Domain;
 
 /// <summary>
@@ -50,7 +52,56 @@ public class PokemonEvent
     /// <summary>First successful refresh in the current run of <see cref="MissingCount"/>.</summary>
     public DateTime? MissingSince { get; set; }
 
+    /// <summary>How long after the start RSVPs stay open when the venue's time zone is known, for people running late.</summary>
+    public static readonly TimeSpan RsvpWindow = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// How long after the stored start RSVPs stay open when the venue's time zone is unknown. Without a time zone the
+    /// start is the venue's wall-clock time stored as UTC, so the real start can be several hours later.
+    /// </summary>
+    public static readonly TimeSpan RsvpWindowWithoutTimeZone = TimeSpan.FromHours(12);
+
     public bool HasStarted(DateTime utcNow) => StartDateTime <= utcNow;
+
+    /// <summary>When RSVPs close. See <see cref="RsvpWindow"/> and <see cref="RsvpWindowWithoutTimeZone"/>.</summary>
+    public DateTime GetRsvpClosesAt() =>
+        StartDateTime + (TryGetTimeZone(out _) ? RsvpWindow : RsvpWindowWithoutTimeZone);
+
+    public bool IsRsvpOpen(DateTime utcNow) => utcNow < GetRsvpClosesAt();
+
+    /// <summary>
+    /// When the event's Discord posts are deleted: midnight at the venue at the end of the event day. When the time
+    /// zone is unknown, noon UTC the day after the stored date, which is past midnight in every time zone.
+    /// </summary>
+    public DateTime GetPostExpiresAt()
+    {
+        if (!TryGetTimeZone(out var zone))
+        {
+            return DateTime.SpecifyKind(StartDateTime.Date.AddDays(1).AddHours(12), DateTimeKind.Utc);
+        }
+
+        var midnight = DateTime.SpecifyKind(GetLocalStart().Date.AddDays(1), DateTimeKind.Unspecified);
+        while (zone.IsInvalidTime(midnight))
+        {
+            // Midnight skipped by a DST jump; use the first valid time after it.
+            midnight = midnight.AddMinutes(30);
+        }
+
+        return TimeZoneInfo.ConvertTimeToUtc(midnight, zone);
+    }
+
+    /// <summary>Start time at the venue. Events without a time zone already store the venue's wall-clock time.</summary>
+    public DateTime GetLocalStart() =>
+        TryGetTimeZone(out var zone)
+            ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(StartDateTime, DateTimeKind.Utc), zone)
+            : StartDateTime;
+
+    /// <summary>The venue's time zone, when <see cref="TimeZoneId"/> is set and known to this system.</summary>
+    public bool TryGetTimeZone([NotNullWhen(true)] out TimeZoneInfo? zone)
+    {
+        zone = null;
+        return TimeZoneId is not null && TimeZoneInfo.TryFindSystemTimeZoneById(TimeZoneId, out zone);
+    }
 
     /// <summary>
     /// Copies source data onto this event and reports what changed.

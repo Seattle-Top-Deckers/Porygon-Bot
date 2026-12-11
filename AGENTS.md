@@ -33,6 +33,7 @@ check this table and update each doc the change touches.
 | Changes the `Dockerfile`, `docker-compose.yml`, volume, database path, compose project name, ports or outbound hosts | `docs/setup.md` and `docs/operations.md`; add a migration note to `docs/operations.md` if existing hosts need manual steps |
 | Adds, removes or renames a slash command or option, or changes required Discord permissions, scopes or intents | `README.md` (Commands, Discord setup) and `docs/setup.md` |
 | Changes how PokéData or Nominatim is called (polling, backoff, limits, caching) | `README.md` (How PokéData is polled) and `docs/operations.md` troubleshooting |
+| Changes when events are posted, edited, marked possibly cancelled or deleted, RSVP windows, or a background worker's schedule | `docs/events-lifecycle.md` |
 | Changes a log line or diagnostics field that the docs quote | Every doc that quotes it (`grep` for the old text) |
 
 Verify commands, names and defaults in docs against the code, not from memory. If no doc needs changing, say so

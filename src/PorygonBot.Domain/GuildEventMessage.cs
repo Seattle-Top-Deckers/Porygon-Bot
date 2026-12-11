@@ -20,4 +20,14 @@ public class GuildEventMessage
     /// re-rendered on the next sync, so existing posts pick up layout changes such as new buttons.
     /// </summary>
     public int LayoutVersion { get; set; }
+
+    /// <summary>
+    /// When the bot deleted the post, or found it already gone, after the event day. The row is kept so attendee
+    /// lists and <c>/events details</c> still work, and so the event is never posted again. Deleted posts are never
+    /// edited.
+    /// </summary>
+    public DateTime? DeletedAt { get; set; }
+
+    /// <summary>Failed attempts to delete the post. The bot stops trying after a few.</summary>
+    public int DeleteAttempts { get; set; }
 }

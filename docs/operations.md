@@ -44,7 +44,13 @@ kept.
 **Before updating to a version with attendee lists** (the "Who's going?" button), turn on **Server Members
 Intent** for the bot in the Developer Portal (Bot tab → Privileged Gateway Intents). Without it the bot cannot
 connect. After the update, the first sync edits every existing event post once to add the new button, and the
-bot logs one `Member catch-up for guild ...` line per server each time it connects. Look for `Database ready at /data/porygonbot.db` and `Discord connected as ...` in the logs.
+bot logs one `Member catch-up for guild ...` line per server each time it connects.
+
+**After updating to a version with post cleanup**, the first sync deletes every post whose event day is over, and
+edits the remaining posts once to remove the PokéData link and grey out closed RSVP buttons. From then on, a check
+every 5 minutes greys out RSVP buttons soon after RSVPs close; see [events-lifecycle.md](events-lifecycle.md). Expect a burst of
+`Discord event message deleted after the event` lines. No new Discord permissions are needed: the bot only deletes
+its own posts. Look for `Database ready at /data/porygonbot.db` and `Discord connected as ...` in the logs.
 
 To run the test suite on the host before deploying, without touching the running bot:
 
@@ -224,4 +230,5 @@ az network nsg rule update -g porygon-bot-rg --nsg-name porygon-bot-vmNSG -n All
 | Bot never comes online after updating; logs show the gateway closing with code `4014` (disallowed intents) | **Server Members Intent** is off in the Developer Portal | Turn it on (Bot tab → Privileged Gateway Intents), then `docker compose restart` |
 | Every event was posted again | The bot started with an empty database (new volume or wrong `DATABASE_PATH`) | Check `docker volume ls` and `.env`; see [Migrating a host from LeagueScout](#migrating-a-host-from-leaguescout) |
 | `/events near` says to wait | Per-user limit of one search every 30 seconds | Wait and retry |
+| Old event posts are not deleted; logs show `Failed to delete Discord message ...` or `Giving up deleting Discord message ...` | The bot lost access to the channel, or was removed from the server | Restore the bot's View Channel access. After 5 failed attempts the bot stops trying; delete the post by hand. |
 | Disk filling up | Old images and build cache | `docker system df`, then `docker image prune -f` and `docker builder prune -f` |

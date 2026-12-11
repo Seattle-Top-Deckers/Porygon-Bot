@@ -134,6 +134,17 @@ public sealed class FakePublisher : IEventMessagePublisher
         Updates.Add((message.MessageId, pokemonEvent.Id, pokemonEvent.Status, rsvps));
         return Task.CompletedTask;
     }
+
+    public List<ulong> Deletes { get; } = [];
+
+    /// <summary>What <see cref="DeleteAsync"/> does: return true (deleted), false (already gone), or throw.</summary>
+    public Func<GuildEventMessage, bool> OnDelete { get; set; } = _ => true;
+
+    public Task<bool> DeleteAsync(GuildEventMessage message, CancellationToken cancellationToken = default)
+    {
+        Deletes.Add(message.MessageId);
+        return Task.FromResult(OnDelete(message));
+    }
 }
 
 /// <summary>Returns a canned response, or runs a function, for every request.</summary>
@@ -238,6 +249,15 @@ public sealed class TestHarness : IDisposable
         var rsvps = new RsvpService(db, Clock, NullLogger<RsvpService>.Instance);
         var sync = new EventSyncService(db, new CachedEventReader(db), Publisher, rsvps, Clock, NullLogger<EventSyncService>.Instance);
         return await sync.SyncAllAsync();
+    }
+
+    /// <summary>What the RSVP closure worker does on each check.</summary>
+    public async Task<int> RerenderClosedRsvpsAsync()
+    {
+        await using var db = Database.CreateContext();
+        var rsvps = new RsvpService(db, Clock, NullLogger<RsvpService>.Instance);
+        var sync = new EventSyncService(db, new CachedEventReader(db), Publisher, rsvps, Clock, NullLogger<EventSyncService>.Instance);
+        return await sync.RerenderClosedRsvpsAsync();
     }
 
     /// <summary>A cache refresh followed by guild synchronization.</summary>

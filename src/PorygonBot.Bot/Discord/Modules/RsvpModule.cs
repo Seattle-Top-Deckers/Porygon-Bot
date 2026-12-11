@@ -6,7 +6,8 @@ using PorygonBot.Application.Rsvps;
 
 namespace PorygonBot.Bot.Discord.Modules;
 
-public sealed class RsvpModule(RsvpService rsvpService, EventQueryService queries, ILogger<RsvpModule> logger)
+public sealed class RsvpModule(
+    RsvpService rsvpService, EventQueryService queries, TimeProvider clock, ILogger<RsvpModule> logger)
     : InteractionModuleBase<SocketInteractionContext>
 {
     private SocketMessageComponent Component => (SocketMessageComponent)Context.Interaction;
@@ -33,6 +34,15 @@ public sealed class RsvpModule(RsvpService rsvpService, EventQueryService querie
         var result = await rsvpService.SetRsvpAsync(
             Context.Guild.Id, Component.Message.Id, Context.User.Id, eventId, status, displayName);
 
+        if (result is { Succeeded: false, RsvpsClosed: true })
+        {
+            // The post may still show active buttons until the next closure check; grey them out now.
+            await Component.UpdateAsync(m =>
+                m.Components = EventEmbedBuilder.BuildComponents(result.Event!, clock.GetUtcNow().UtcDateTime));
+            await FollowupAsync(result.Error, ephemeral: true);
+            return;
+        }
+
         if (!result.Succeeded)
         {
             await RespondAsync(result.Error, ephemeral: true);
@@ -43,7 +53,7 @@ public sealed class RsvpModule(RsvpService rsvpService, EventQueryService querie
         await Component.UpdateAsync(m =>
         {
             m.Embed = EventEmbedBuilder.BuildEmbed(result.Event!, result.Summary!);
-            m.Components = EventEmbedBuilder.BuildComponents(result.Event!);
+            m.Components = EventEmbedBuilder.BuildComponents(result.Event!, clock.GetUtcNow().UtcDateTime);
         });
 
         await FollowupAsync(

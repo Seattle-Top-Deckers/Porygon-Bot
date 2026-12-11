@@ -25,4 +25,8 @@ public interface IEventMessagePublisher
         PokemonEvent pokemonEvent,
         RsvpSummary rsvps,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes a post. Throws when the post may still exist, e.g. missing access or a Discord error.</summary>
+    /// <returns><c>true</c> if deleted; <c>false</c> if the message or its channel no longer exists.</returns>
+    Task<bool> DeleteAsync(GuildEventMessage message, CancellationToken cancellationToken = default);
 }

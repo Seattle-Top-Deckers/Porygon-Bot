@@ -50,7 +50,8 @@ Lengths below are EF Core `MaxLength` values. SQLite does not enforce them; the 
 ## Events
 
 The shared event cache. One row per event per source, shared by every server. Rows are never deleted by the bot;
-events that disappear from the source are marked `Removed` instead.
+events that disappear from the source are marked `Removed` instead. Keep it that way: `GuildEventMessages` and
+`EventRsvps` cascade-delete with their event, so deleting old events would erase past attendee lists.
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
@@ -146,14 +147,17 @@ twice, and how it finds a post to edit when the event changes.
 | `MessageId` | INTEGER | no | Discord message ID |
 | `CreatedAt` | TEXT (UTC) | no | When the message was posted |
 | `LastUpdatedAt` | TEXT (UTC) | no | When the message was last rendered. If `Events.LastModifiedAt` is later, the post is edited. |
-| `LayoutVersion` | INTEGER | no | Post layout version (`EventEmbedBuilder.LayoutVersion`) the message was last rendered with. Posts below the current version are edited on the next sync. `0` for posts made before this column existed; `1` added the "Who's going?" button. |
+| `LayoutVersion` | INTEGER | no | Post layout version (`EventEmbedBuilder.LayoutVersion`) the message was last rendered with. Posts below the current version are edited on the next sync. `0` for posts made before this column existed; `1` added the "Who's going?" button; `2` removed the PokéData link. |
+| `DeletedAt` | TEXT (UTC) | yes | When the bot deleted the post after the event day, or found it already deleted. Deleted posts are never edited again. |
+| `DeleteAttempts` | INTEGER | no | Failed attempts to delete the post. The bot stops trying after 5 (`EventSyncService.MaxDeleteAttempts`). |
 
 Indexes:
 
 - Unique `(GuildId, EventId)`: at most one post per event per server.
 - `(EventId)`
 
-Deleting rows here makes the bot post those events again on the next sync.
+Rows are kept after the post is deleted, so `/events details` can still find past events and their attendees.
+Deleting rows here makes the bot post those events again on the next sync, if they are still upcoming.
 
 ## EventRsvps
 
@@ -202,6 +206,7 @@ Created by EF Core. One row per applied migration (`MigrationId`, `ProductVersio
 | `20261006175819_InitialCreate` | Created `Events`, `GuildConfigurations`, `GuildEventMessages`, `EventRsvps` |
 | `20261007162317_SharedEventCache` | Added `DatasetSyncStates`, `Events.MissingCount`, `Events.MissingSince`, `GuildConfigurations.LastSyncedAt` and the `(Country, StartDateTime)` index |
 | `20261211213956_AttendeeLists` | Added `GuildMembers` and `GuildEventMessages.LayoutVersion` |
+| `20261211223905_PostCleanup` | Added `GuildEventMessages.DeletedAt` and `GuildEventMessages.DeleteAttempts` |
 
 Do not edit this table by hand.
 
