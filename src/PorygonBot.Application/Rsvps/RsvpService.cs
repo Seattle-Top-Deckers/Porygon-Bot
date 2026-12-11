@@ -6,12 +6,16 @@ using PorygonBot.Domain;
 
 namespace PorygonBot.Application.Rsvps;
 
+/// <param name="RsvpsClosed">
+/// The RSVP was rejected because RSVPs closed. <see cref="Event"/> is set so the caller can grey out the buttons.
+/// </param>
 public sealed record RsvpResult(
     bool Succeeded,
     string? Error,
     PokemonEvent? Event = null,
     GuildEventMessage? Message = null,
-    RsvpSummary? Summary = null)
+    RsvpSummary? Summary = null,
+    bool RsvpsClosed = false)
 {
     public static RsvpResult Fail(string error) => new(false, error);
 }
@@ -54,7 +58,7 @@ public class RsvpService(IApplicationDbContext db, TimeProvider clock, ILogger<R
 
         if (!pokemonEvent.IsRsvpOpen(now))
         {
-            return RsvpResult.Fail("RSVPs for this event are closed.");
+            return new RsvpResult(false, "RSVPs for this event are closed.", pokemonEvent, message, RsvpsClosed: true);
         }
 
         // A concurrent click from the same user can race the unique index; retry once.

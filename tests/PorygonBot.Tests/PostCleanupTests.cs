@@ -84,6 +84,10 @@ public class PostCleanupTests : IDisposable
         var late = await _h.RsvpAsync(userId: 2, eventId, RsvpStatus.Going);
         Assert.False(late.Succeeded);
         Assert.Equal("RSVPs for this event are closed.", late.Error);
+
+        // The caller gets the event so it can grey out the buttons on the post right away.
+        Assert.True(late.RsvpsClosed);
+        Assert.Equal(eventId, late.Event?.Id);
     }
 
     [Fact]
@@ -114,6 +118,40 @@ public class PostCleanupTests : IDisposable
         SetNow(DallasStart.AddHours(4));
         await _h.GuildSyncAsync();
         Assert.Single(_h.Publisher.Updates);
+    }
+
+    [Fact]
+    public async Task Closure_check_greys_out_a_post_soon_after_rsvps_close_without_a_full_sync()
+    {
+        await PostEventAsync();
+        await PostEventAsync("26-10-000002", start: DallasStart.AddDays(1));
+
+        SetNow(DallasStart.AddMinutes(59));
+        Assert.Equal(0, await _h.RerenderClosedRsvpsAsync());
+
+        SetNow(DallasStart.AddHours(1).AddMinutes(4));
+        Assert.Equal(1, await _h.RerenderClosedRsvpsAsync());
+        Assert.Single(_h.Publisher.Updates);
+
+        // Neither the next check nor the next full sync draws it again.
+        Assert.Equal(0, await _h.RerenderClosedRsvpsAsync());
+        Assert.Equal(0, (await _h.GuildSyncAsync()).MessagesUpdated);
+    }
+
+    [Fact]
+    public async Task Closure_check_skips_deleted_posts()
+    {
+        var eventId = await PostEventAsync(timeZoneId: null);
+        SetNow(new DateTime(2026, 10, 11, 12, 0, 0, DateTimeKind.Utc));
+        await using (var db = _h.Database.CreateContext())
+        {
+            // Deleted before it was ever redrawn as closed.
+            (await db.GuildEventMessages.SingleAsync(m => m.EventId == eventId)).DeletedAt = _h.Now;
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(0, await _h.RerenderClosedRsvpsAsync());
+        Assert.Empty(_h.Publisher.Updates);
     }
 
     // ---- Deleting posts ----

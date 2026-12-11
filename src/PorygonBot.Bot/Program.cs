@@ -41,6 +41,7 @@ builder.Services.AddHostedService<GuildMemberTracker>();
 builder.Services.AddHostedService<DiscordBotService>();
 builder.Services.AddHostedService<EventCacheRefreshWorker>();
 builder.Services.AddHostedService<EventSyncWorker>();
+builder.Services.AddHostedService<RsvpClosureWorker>();
 
 var host = builder.Build();
 

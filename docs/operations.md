@@ -47,7 +47,8 @@ connect. After the update, the first sync edits every existing event post once t
 bot logs one `Member catch-up for guild ...` line per server each time it connects.
 
 **After updating to a version with post cleanup**, the first sync deletes every post whose event day is over, and
-edits the remaining posts once to remove the PokéData link and grey out closed RSVP buttons. Expect a burst of
+edits the remaining posts once to remove the PokéData link and grey out closed RSVP buttons. From then on, a check
+every 5 minutes greys out RSVP buttons soon after RSVPs close; see [events-lifecycle.md](events-lifecycle.md). Expect a burst of
 `Discord event message deleted after the event` lines. No new Discord permissions are needed: the bot only deletes
 its own posts. Look for `Database ready at /data/porygonbot.db` and `Discord connected as ...` in the logs.
 

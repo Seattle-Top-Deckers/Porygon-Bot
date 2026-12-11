@@ -251,6 +251,15 @@ public sealed class TestHarness : IDisposable
         return await sync.SyncAllAsync();
     }
 
+    /// <summary>What the RSVP closure worker does on each check.</summary>
+    public async Task<int> RerenderClosedRsvpsAsync()
+    {
+        await using var db = Database.CreateContext();
+        var rsvps = new RsvpService(db, Clock, NullLogger<RsvpService>.Instance);
+        var sync = new EventSyncService(db, new CachedEventReader(db), Publisher, rsvps, Clock, NullLogger<EventSyncService>.Instance);
+        return await sync.RerenderClosedRsvpsAsync();
+    }
+
     /// <summary>A cache refresh followed by guild synchronization.</summary>
     public async Task<SyncResult> SyncAsync()
     {

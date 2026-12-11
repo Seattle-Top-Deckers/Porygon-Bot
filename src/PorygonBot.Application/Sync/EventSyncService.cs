@@ -170,8 +170,39 @@ public class EventSyncService(
         var messages = candidates
             .Where(m => m.Event.LastModifiedAt > m.LastUpdatedAt
                         || m.LayoutVersion < layoutVersion
-                        || (m.Event.GetRsvpClosesAt() <= now && m.LastUpdatedAt < m.Event.GetRsvpClosesAt()))
+                        || RsvpsClosedSinceRender(m, now))
             .ToList();
+
+        result.MessagesUpdated += await RerenderAsync(messages, now, cancellationToken);
+    }
+
+    /// <summary>
+    /// Re-renders only the posts whose RSVPs closed since they were last rendered, so their RSVP buttons are greyed
+    /// out. Database reads only, plus one Discord edit per closed post; never calls the event source. Run every few
+    /// minutes by the closure worker, so buttons grey out soon after RSVPs close instead of at the next full sync.
+    /// </summary>
+    /// <returns>The number of posts edited.</returns>
+    public async Task<int> RerenderClosedRsvpsAsync(CancellationToken cancellationToken = default)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        var started = await db.GuildEventMessages
+            .Include(m => m.Event)
+            .Where(m => m.DeletedAt == null && m.Event.StartDateTime <= now)
+            .ToListAsync(cancellationToken);
+
+        return await RerenderAsync(started.Where(m => RsvpsClosedSinceRender(m, now)).ToList(), now, cancellationToken);
+    }
+
+    private static bool RsvpsClosedSinceRender(GuildEventMessage message, DateTime now)
+    {
+        var closesAt = message.Event.GetRsvpClosesAt();
+        return closesAt <= now && message.LastUpdatedAt < closesAt;
+    }
+
+    private async Task<int> RerenderAsync(IReadOnlyList<GuildEventMessage> messages, DateTime now, CancellationToken cancellationToken)
+    {
+        var layoutVersion = publisher.LayoutVersion;
+        var updated = 0;
 
         foreach (var message in messages)
         {
@@ -179,7 +210,7 @@ public class EventSyncService(
             {
                 var summary = await rsvpService.GetSummaryAsync(message.EventId, message.GuildId, cancellationToken);
                 await publisher.UpdateAsync(message, message.Event, summary, cancellationToken);
-                result.MessagesUpdated++;
+                updated++;
 
                 logger.LogInformation(
                     "Discord event message updated: message {MessageId} in guild {GuildId} for event {EventId}",
@@ -197,6 +228,8 @@ public class EventSyncService(
             message.LayoutVersion = layoutVersion;
             await db.SaveChangesAsync(cancellationToken);
         }
+
+        return updated;
     }
 
     private async Task PostNewEventsAsync(
