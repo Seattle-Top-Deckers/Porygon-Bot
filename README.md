@@ -19,6 +19,10 @@ PokéData events.php ──► EventCacheRefreshWorker ──► shared event ca
 - Edits the existing post when the date, time, venue, location, type or link changes.
 - Marks posts "Possibly cancelled" when an upcoming event is missing from 2 successful PokéData refreshes in a row. Reverts if it returns.
 - One RSVP per user per event. Clicking another button changes it. Counts update on the post.
+- RSVPs close 1 hour after the event starts, or 12 hours after when the venue's time zone is unknown (the event
+  has no coordinates). The next sync greys out the RSVP buttons; "Who's going?" keeps working.
+- Deletes each post after its event day: at the first sync after midnight at the venue, or after noon UTC the next
+  day when the time zone is unknown. Events and RSVPs are kept, so `/events details` still shows past attendees.
 - "Who's going?" button and `/events details` list who is Going, then Interested, alphabetically by server
   nickname. Members are shown as mentions without pinging anyone. Members who leave the server are dropped from
   upcoming events and shown by their last known nickname on past ones.
@@ -128,9 +132,10 @@ PokéData request volume scales with the number of distinct datasets, not with t
   last success. Sync state is stored in the `DatasetSyncStates` table, so restarts do not cause extra requests.
 - **Deduplication.** Refreshes for the same dataset are serialized by a keyed lock (`IKeyedLock`). A caller that
   waited re-checks freshness after acquiring it, so concurrent callers produce one request.
-- **Guild sync.** `EventSyncWorker` reads only the cache. It posts new matches and edits posts whose event changed
-  since they were last rendered. It runs every `EVENT_SYNC_INTERVAL`, after any refresh that changed events, and
-  after `/eventbot configure`.
+- **Guild sync.** `EventSyncWorker` reads only the cache. It deletes posts whose event day is over, edits posts
+  whose event changed since they were last rendered or whose RSVPs closed, then posts new matches. It runs once
+  when the bot connects, then `EVENT_SYNC_INTERVAL` after each run finishes, and early after any refresh that
+  changed events and after `/eventbot configure`. Runs are not aligned to any time of day.
 - **Failures.** A failed request never touches cached events. It is logged and recorded, and the next attempt
   waits 15 min, 30 min, 1 h, then 2 h (plus jitter); unreadable responses and 4xx errors wait 2 h. A `Retry-After`
   header is honoured when longer (up to 24 h). HTTP 429 is never retried immediately. Success resets the count.

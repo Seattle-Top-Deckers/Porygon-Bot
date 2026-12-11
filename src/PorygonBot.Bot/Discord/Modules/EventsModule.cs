@@ -62,7 +62,10 @@ public sealed class EventsModule(
 
         var summary = await rsvps.GetSummaryAsync(id, Context.Guild.Id);
         var attendees = await rsvps.GetAttendeesAsync(id, Context.Guild.Id);
-        var header = $"**Who's going** · [View post]({EventEmbedBuilder.MessageLink(listing.Message)})";
+        // Posts are deleted after the event day; only link to one that still exists.
+        var header = listing.Message.DeletedAt is null
+            ? $"**Who's going** · [View post]({EventEmbedBuilder.MessageLink(listing.Message)})"
+            : "**Who's going**";
 
         await RespondAsync(
             EventEmbedBuilder.BuildAttendeeList(header, attendees),

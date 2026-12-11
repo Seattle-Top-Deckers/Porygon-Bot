@@ -134,6 +134,17 @@ public sealed class FakePublisher : IEventMessagePublisher
         Updates.Add((message.MessageId, pokemonEvent.Id, pokemonEvent.Status, rsvps));
         return Task.CompletedTask;
     }
+
+    public List<ulong> Deletes { get; } = [];
+
+    /// <summary>What <see cref="DeleteAsync"/> does: return true (deleted), false (already gone), or throw.</summary>
+    public Func<GuildEventMessage, bool> OnDelete { get; set; } = _ => true;
+
+    public Task<bool> DeleteAsync(GuildEventMessage message, CancellationToken cancellationToken = default)
+    {
+        Deletes.Add(message.MessageId);
+        return Task.FromResult(OnDelete(message));
+    }
 }
 
 /// <summary>Returns a canned response, or runs a function, for every request.</summary>

@@ -166,7 +166,7 @@ public class GuildMemberService(
 
         var messages = await db.GuildEventMessages
             .Include(m => m.Event)
-            .Where(m => m.GuildId == guildId && ids.Contains(m.EventId))
+            .Where(m => m.GuildId == guildId && ids.Contains(m.EventId) && m.DeletedAt == null)
             .ToListAsync(cancellationToken);
 
         foreach (var message in messages)

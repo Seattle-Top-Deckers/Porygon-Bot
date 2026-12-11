@@ -18,9 +18,6 @@ public sealed record RsvpResult(
 
 public class RsvpService(IApplicationDbContext db, TimeProvider clock, ILogger<RsvpService> logger)
 {
-    /// <summary>How long after an event starts RSVPs are still accepted.</summary>
-    private static readonly TimeSpan RsvpGracePeriod = TimeSpan.FromHours(12);
-
     /// <summary>
     /// Sets the user's RSVP for an event in a guild, replacing any existing status.
     /// The event must have been posted in that guild as <paramref name="messageId"/>.
@@ -55,9 +52,9 @@ public class RsvpService(IApplicationDbContext db, TimeProvider clock, ILogger<R
             return RsvpResult.Fail("This event is no longer listed and may have been cancelled.");
         }
 
-        if (pokemonEvent.StartDateTime + RsvpGracePeriod < now)
+        if (!pokemonEvent.IsRsvpOpen(now))
         {
-            return RsvpResult.Fail("This event has already happened.");
+            return RsvpResult.Fail("RSVPs for this event are closed.");
         }
 
         // A concurrent click from the same user can race the unique index; retry once.

@@ -65,7 +65,7 @@ public class DiscordRenderingTests
         var ev = Event(EventStatus.Removed);
 
         var embed = EventEmbedBuilder.BuildEmbed(ev, RsvpSummary.Empty);
-        var components = EventEmbedBuilder.BuildComponents(ev);
+        var components = EventEmbedBuilder.BuildComponents(ev, ev.StartDateTime.AddDays(-1));
 
         Assert.StartsWith("[Possibly cancelled]", embed.Title);
         Assert.Contains("may be cancelled", embed.Description);
@@ -78,6 +78,29 @@ public class DiscordRenderingTests
         var attendees = Assert.Single(buttons, b => b.CustomId == AttendeesButtonId.Create(ev.Id));
         Assert.False(attendees.IsDisabled);
         Assert.Equal("Who's going?", attendees.Label);
+    }
+
+    [Fact]
+    public void Rsvp_buttons_are_greyed_out_once_rsvps_close_but_whos_going_stays_enabled()
+    {
+        var ev = Event();
+        List<Discord.ButtonComponent> Buttons(DateTime now) => EventEmbedBuilder.BuildComponents(ev, now).Components
+            .SelectMany(row => ((Discord.ActionRowComponent)row).Components).Cast<Discord.ButtonComponent>().ToList();
+
+        Assert.All(Buttons(ev.StartDateTime), b => Assert.False(b.IsDisabled));
+
+        var closed = Buttons(ev.GetRsvpClosesAt());
+        Assert.All(closed.Where(b => b.CustomId.StartsWith(RsvpButtonId.Prefix)), b => Assert.True(b.IsDisabled));
+        Assert.False(Assert.Single(closed, b => b.CustomId == AttendeesButtonId.Create(ev.Id)).IsDisabled);
+    }
+
+    [Fact]
+    public void Embed_links_the_event_page_but_not_pokedata()
+    {
+        var embed = EventEmbedBuilder.BuildEmbed(Event(), RsvpSummary.Empty);
+
+        Assert.Contains($"[Event page]({Event().RegistrationUrl})", embed.Description);
+        Assert.DoesNotContain("pokedata.ovh", embed.Description);
     }
 
     [Fact]

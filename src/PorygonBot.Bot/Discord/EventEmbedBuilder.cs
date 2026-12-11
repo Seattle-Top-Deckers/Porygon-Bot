@@ -15,8 +15,9 @@ public static class EventEmbedBuilder
     /// <summary>
     /// Version of the post layout from <see cref="BuildEmbed"/> and <see cref="BuildComponents"/>. Bump it whenever
     /// either changes so the next sync re-renders existing posts. 1: added the "Who's going?" button.
+    /// 2: removed the PokéData link.
     /// </summary>
-    public const int LayoutVersion = 1;
+    public const int LayoutVersion = 2;
 
     /// <summary>Discord's limit for plain message content.</summary>
     private const int MaxContentLength = 2000;
@@ -55,13 +56,10 @@ public static class EventEmbedBuilder
         description.AppendLine($"👀 {rsvps.Interested} Interested");
         description.AppendLine($"✅ {rsvps.Going} Going");
 
-        var links = new List<string>();
-        if (ev.RegistrationUrl is not null) links.Add($"[Event page]({ev.RegistrationUrl})");
-        if (ev.SourceUrl is not null) links.Add($"[PokéData]({ev.SourceUrl})");
-        if (links.Count > 0)
+        if (ev.RegistrationUrl is not null)
         {
             description.AppendLine();
-            description.AppendLine(string.Join(" · ", links));
+            description.AppendLine($"[Event page]({ev.RegistrationUrl})");
         }
 
         var embed = new EmbedBuilder()
@@ -75,9 +73,12 @@ public static class EventEmbedBuilder
         return embed.Build();
     }
 
-    public static MessageComponent BuildComponents(PokemonEvent ev)
+    /// <summary>
+    /// RSVP buttons, greyed out once RSVPs close or when the event may be cancelled, and the "Who's going?" button.
+    /// </summary>
+    public static MessageComponent BuildComponents(PokemonEvent ev, DateTime utcNow)
     {
-        var disabled = ev.Status == EventStatus.Removed;
+        var disabled = ev.Status == EventStatus.Removed || !ev.IsRsvpOpen(utcNow);
 
         return new ComponentBuilder()
             .WithButton("Interested", RsvpButtonId.Create(ev.Id, RsvpStatus.Interested), ButtonStyle.Secondary, new Emoji("👀"), disabled: disabled)
@@ -156,23 +157,10 @@ public static class EventEmbedBuilder
     /// </summary>
     public static string AutocompleteLabel(PokemonEvent ev)
     {
-        var local = LocalStart(ev);
+        var local = ev.GetLocalStart();
         var label = $"{local.ToString("ddd MMM d", CultureInfo.InvariantCulture)} · {ShortName(ev)}";
         if (ev.Status == EventStatus.Removed) label += " (possibly cancelled)";
         return Truncate(label, 100);
-    }
-
-    /// <summary>
-    /// Start time in the venue's time zone. Events without a time zone already store venue wall-clock time.
-    /// </summary>
-    private static DateTime LocalStart(PokemonEvent ev)
-    {
-        if (ev.TimeZoneId is not null && TimeZoneInfo.TryFindSystemTimeZoneById(ev.TimeZoneId, out var zone))
-        {
-            return TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(ev.StartDateTime, DateTimeKind.Utc), zone);
-        }
-
-        return ev.StartDateTime;
     }
 
     /// <summary>Renders a live nearby search. Always shows the resolved place so users can spot a wrong match.</summary>
