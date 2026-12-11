@@ -176,14 +176,22 @@ public static class EventEmbedBuilder
     }
 
     /// <summary>Renders a live nearby search. Always shows the resolved place so users can spot a wrong match.</summary>
-    public static Embed BuildNearbyList(NearbyEventSearchResult result, double radius, DistanceUnit unit, int lookAheadDays, int limit)
+    public static Embed BuildNearbyList(
+        NearbyEventSearchResult result, double radius, DistanceUnit unit, int lookAheadDays, int limit,
+        EventTypeFilter type = EventTypeFilter.All)
     {
         var unitLabel = unit == DistanceUnit.Kilometers ? "km" : "mi";
         var scope = string.Create(CultureInfo.InvariantCulture, $"within {radius:0.#} {unitLabel}, next {lookAheadDays} days");
 
         var description = new StringBuilder();
         description.AppendLine($"📍 {Escape(result.Location.DisplayName)}");
-        description.AppendLine($"*League Challenges and Cups {scope}*");
+        var kinds = type switch
+        {
+            EventTypeFilter.Cups => "League Cups",
+            EventTypeFilter.Challenges => "League Challenges",
+            _ => "League Challenges and Cups",
+        };
+        description.AppendLine($"*{kinds} {scope}*");
         description.AppendLine();
 
         if (result.Events.Count == 0)

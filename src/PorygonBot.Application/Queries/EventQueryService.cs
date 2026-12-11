@@ -10,16 +10,16 @@ public class EventQueryService(IApplicationDbContext db, TimeProvider clock)
 {
     /// <summary>Upcoming active events posted in the guild, soonest first.</summary>
     public async Task<IReadOnlyList<GuildEventListing>> GetUpcomingAsync(
-        ulong guildId, int limit, CancellationToken cancellationToken = default)
+        ulong guildId, int limit, EventTypeFilter type = EventTypeFilter.All, CancellationToken cancellationToken = default)
     {
         var now = clock.GetUtcNow().UtcDateTime;
 
-        var messages = await db.GuildEventMessages
+        var messages = await OfType(db.GuildEventMessages
             .AsNoTracking()
             .Include(m => m.Event)
             .Where(m => m.GuildId == guildId
                         && m.Event.Status == EventStatus.Active
-                        && m.Event.StartDateTime >= now)
+                        && m.Event.StartDateTime >= now), type)
             .OrderBy(m => m.Event.StartDateTime)
             .Take(limit)
             .ToListAsync(cancellationToken);
@@ -29,9 +29,10 @@ public class EventQueryService(IApplicationDbContext db, TimeProvider clock)
 
     /// <summary>Upcoming events the user marked Interested or Going in the guild, soonest first.</summary>
     public async Task<IReadOnlyList<GuildEventListing>> GetUserEventsAsync(
-        ulong guildId, ulong userId, int limit, CancellationToken cancellationToken = default)
+        ulong guildId, ulong userId, int limit, EventTypeFilter type = EventTypeFilter.All, CancellationToken cancellationToken = default)
     {
         var now = clock.GetUtcNow().UtcDateTime;
+        var only = type.EventType();
 
         var rows = await (
                 from r in db.EventRsvps.AsNoTracking()
@@ -40,6 +41,7 @@ public class EventQueryService(IApplicationDbContext db, TimeProvider clock)
                       && r.DiscordUserId == userId
                       && (r.Status == RsvpStatus.Interested || r.Status == RsvpStatus.Going)
                       && r.Event.StartDateTime >= now
+                      && (only == null || r.Event.EventType == only)
                 orderby r.Event.StartDateTime
                 select new { r.Status, Message = m, r.Event })
             .Take(limit)
@@ -51,17 +53,18 @@ public class EventQueryService(IApplicationDbContext db, TimeProvider clock)
     /// <summary>
     /// Events posted in the guild whose name, venue or city contains <paramref name="text"/> (case-insensitive).
     /// Upcoming events are soonest first; past events (already started) are newest first.
-    /// Includes events marked possibly cancelled.
+    /// Includes events marked possibly cancelled. <paramref name="type"/> limits it to Cups or Challenges.
     /// </summary>
     public async Task<IReadOnlyList<GuildEventListing>> SearchPostedAsync(
-        ulong guildId, bool past, string? text, int limit, CancellationToken cancellationToken = default)
+        ulong guildId, bool past, string? text, int limit, EventTypeFilter type = EventTypeFilter.All,
+        CancellationToken cancellationToken = default)
     {
         var now = clock.GetUtcNow().UtcDateTime;
 
-        var query = db.GuildEventMessages
+        var query = OfType(db.GuildEventMessages
             .AsNoTracking()
             .Include(m => m.Event)
-            .Where(m => m.GuildId == guildId);
+            .Where(m => m.GuildId == guildId), type);
 
         query = past
             ? query.Where(m => m.Event.StartDateTime < now).OrderByDescending(m => m.Event.StartDateTime)
@@ -90,6 +93,9 @@ public class EventQueryService(IApplicationDbContext db, TimeProvider clock)
 
         return message is null ? null : new GuildEventListing(message.Event, message);
     }
+
+    private static IQueryable<GuildEventMessage> OfType(IQueryable<GuildEventMessage> query, EventTypeFilter type) =>
+        type.EventType() is { } only ? query.Where(m => m.Event.EventType == only) : query;
 
     private const string LikeEscape = "\\";
 

@@ -18,35 +18,36 @@ public sealed class EventsModule(
     private static readonly TimeSpan NearCooldown = TimeSpan.FromSeconds(30);
 
     [SlashCommand("upcoming", "Show upcoming events the bot knows about")]
-    public async Task UpcomingAsync()
+    public async Task UpcomingAsync([Summary(EventAutocompleteHandler.TypeOption, "Cups, Challenges or both (default all)")] EventTypeFilter type = EventTypeFilter.All)
     {
-        var events = await queries.GetUpcomingAsync(Context.Guild.Id, ListLimit);
+        var events = await queries.GetUpcomingAsync(Context.Guild.Id, ListLimit, type);
         if (events.Count == 0)
         {
-            await RespondAsync("No upcoming events yet.", ephemeral: true);
+            await RespondAsync($"No upcoming {Plural(type)} yet.", ephemeral: true);
             return;
         }
 
-        await RespondAsync(embed: BuildList("Upcoming events", events), ephemeral: true);
+        await RespondAsync(embed: BuildList($"Upcoming {Plural(type)}", events), ephemeral: true);
     }
 
     [SlashCommand("mine", "Show events you're interested in or going to")]
-    public async Task MineAsync()
+    public async Task MineAsync([Summary(EventAutocompleteHandler.TypeOption, "Cups, Challenges or both (default all)")] EventTypeFilter type = EventTypeFilter.All)
     {
-        var events = await queries.GetUserEventsAsync(Context.Guild.Id, Context.User.Id, ListLimit);
+        var events = await queries.GetUserEventsAsync(Context.Guild.Id, Context.User.Id, ListLimit, type);
         if (events.Count == 0)
         {
-            await RespondAsync("You haven't marked any upcoming events as Interested or Going.", ephemeral: true);
+            await RespondAsync($"You haven't marked any upcoming {Plural(type)} as Interested or Going.", ephemeral: true);
             return;
         }
 
-        await RespondAsync(embed: BuildList("Your events", events), ephemeral: true);
+        await RespondAsync(embed: BuildList($"Your {Plural(type)}", events), ephemeral: true);
     }
 
     [SlashCommand("details", "Show an event's details and who's going")]
     public async Task DetailsAsync(
         [Summary("event", "Start typing to pick an event")][Autocomplete(typeof(EventAutocompleteHandler))] string eventId,
-        [Summary(EventAutocompleteHandler.WhenOption, "Pick from upcoming or past events (default upcoming)")] EventTimeframe when = EventTimeframe.Upcoming)
+        [Summary(EventAutocompleteHandler.WhenOption, "Pick from upcoming or past events (default upcoming)")] EventTimeframe when = EventTimeframe.Upcoming,
+        [Summary(EventAutocompleteHandler.TypeOption, "Pick from Cups, Challenges or both (default all)")] EventTypeFilter type = EventTypeFilter.All)
     {
         // The value comes from autocomplete, but users can also type free text: validate it.
         var listing = Guid.TryParseExact(eventId, "N", out var id)
@@ -74,7 +75,8 @@ public sealed class EventsModule(
         [Summary("location", "City, postcode or address, e.g. Austin, TX")][MinLength(2)][MaxLength(100)] string location,
         [Summary("radius", "Search radius (default 50)")][MinValue(1)][MaxValue(500)] double radius = 50,
         [Summary("unit", "Radius unit (default miles)")] DistanceUnit unit = DistanceUnit.Miles,
-        [Summary("days", "How many days ahead to look (default 30)")][MinValue(1)][MaxValue(120)] int days = 30)
+        [Summary("days", "How many days ahead to look (default 30)")][MinValue(1)][MaxValue(120)] int days = 30,
+        [Summary(EventAutocompleteHandler.TypeOption, "Cups, Challenges or both (default all)")] EventTypeFilter type = EventTypeFilter.All)
     {
         if (!cooldown.TryStart("events-near", Context.User.Id, NearCooldown, out var remaining))
         {
@@ -88,7 +90,7 @@ public sealed class EventsModule(
         NearbyEventSearchResult? result;
         try
         {
-            result = await nearby.SearchAsync(location, radius, unit, days);
+            result = await nearby.SearchAsync(location, radius, unit, days, type);
         }
         catch (GeocodingException)
         {
@@ -107,8 +109,15 @@ public sealed class EventsModule(
             return;
         }
 
-        await FollowupAsync(embed: EventEmbedBuilder.BuildNearbyList(result, radius, unit, days, ListLimit), ephemeral: true);
+        await FollowupAsync(embed: EventEmbedBuilder.BuildNearbyList(result, radius, unit, days, ListLimit, type), ephemeral: true);
     }
+
+    private static string Plural(EventTypeFilter type) => type switch
+    {
+        EventTypeFilter.Cups => "League Cups",
+        EventTypeFilter.Challenges => "League Challenges",
+        _ => "events",
+    };
 
     private static Embed BuildList(string title, IReadOnlyList<GuildEventListing> events)
     {

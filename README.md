@@ -39,6 +39,9 @@ PokéData events.php ──► EventCacheRefreshWorker ──► shared event ca
 
 All responses are ephemeral.
 
+`/events upcoming`, `/events mine`, `/events near` and `/events details` take an optional `type` option: `All`
+(default), `Cups` or `Challenges`. In `/events details` it narrows the event suggestions, which Discord caps at 25.
+
 ## Support
 
 PorygonBot is free to use. If it helps your community, consider supporting hosting and running costs:

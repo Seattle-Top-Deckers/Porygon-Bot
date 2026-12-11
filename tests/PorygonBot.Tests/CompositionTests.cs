@@ -83,6 +83,25 @@ public class CompositionTests
         Assert.Equal(EventTimeframe.Upcoming, when.DefaultValue);
     }
 
+    [Theory]
+    [InlineData("upcoming")]
+    [InlineData("mine")]
+    [InlineData("near")]
+    [InlineData("details")]
+    public async Task Events_commands_have_an_optional_type_filter_defaulting_to_all(string command)
+    {
+        await using var provider = BuildServices();
+        using var scope = provider.CreateScope();
+        using var client = new DiscordSocketClient();
+        using var interactions = new InteractionService(client);
+        await interactions.AddModuleAsync<EventsModule>(scope.ServiceProvider);
+
+        var slash = Assert.Single(interactions.SlashCommands, c => c.Name == command);
+        var type = Assert.Single(slash.Parameters, p => p.Name == EventAutocompleteHandler.TypeOption);
+        Assert.False(type.IsRequired);
+        Assert.Equal(EventTypeFilter.All, type.DefaultValue);
+    }
+
     [Fact]
     public void Services_resolve_with_default_configuration()
     {

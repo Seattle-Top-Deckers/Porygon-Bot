@@ -169,7 +169,7 @@ Check it worked:
 
 - `/eventbot status` shows the saved configuration.
 - `/eventbot diagnostics` shows the PokéData cache for your area: health, last refresh and how many events match.
-- `/events upcoming` lists what has been posted.
+- `/events upcoming` lists what has been posted. Add `type:Cups` or `type:Challenges` to see only one kind.
 - **Who's going?** under a post, or `/events details`, lists who is Going and Interested.
 - `/events near location:Seattle, WA` runs a live search (limited to one per user every 30 seconds).
 

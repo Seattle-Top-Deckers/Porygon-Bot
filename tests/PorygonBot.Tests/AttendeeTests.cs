@@ -207,4 +207,43 @@ public class AttendeeTests : IDisposable
         Assert.Empty(await queries.SearchPostedAsync(TestHarness.GuildId, false, "brick", 25));
         Assert.Empty(await queries.SearchPostedAsync(TestHarness.GuildId, false, "%", 25)); // wildcards are literal
     }
+
+    [Fact]
+    public async Task Type_filter_applies_to_upcoming_mine_and_the_event_picker()
+    {
+        _h.Provider.Events.Add(_h.SourceEvent("26-10-000001", type: PokemonEventType.Cup));
+        _h.Provider.Events.Add(_h.SourceEvent("26-10-000002", type: PokemonEventType.Challenge));
+        await _h.SyncAsync();
+        await using (var setup = _h.Database.CreateContext())
+        {
+            foreach (var ev in await setup.Events.ToListAsync()) await _h.RsvpAsync(1, ev.Id, RsvpStatus.Going);
+        }
+
+        await using var db = _h.Database.CreateContext();
+        var queries = new EventQueryService(db, _h.Clock);
+        string[] Ids(IEnumerable<GuildEventListing> l) => l.Select(x => x.Event.SourceEventId).Order().ToArray();
+        const ulong guild = TestHarness.GuildId;
+
+        Assert.Equal(["26-10-000001", "26-10-000002"], Ids(await queries.GetUpcomingAsync(guild, 15)));
+        Assert.Equal(["26-10-000001"], Ids(await queries.GetUpcomingAsync(guild, 15, EventTypeFilter.Cups)));
+        Assert.Equal(["26-10-000002"], Ids(await queries.GetUpcomingAsync(guild, 15, EventTypeFilter.Challenges)));
+
+        Assert.Equal(["26-10-000001", "26-10-000002"], Ids(await queries.GetUserEventsAsync(guild, 1, 15)));
+        Assert.Equal(["26-10-000001"], Ids(await queries.GetUserEventsAsync(guild, 1, 15, EventTypeFilter.Cups)));
+        Assert.Equal(["26-10-000002"], Ids(await queries.GetUserEventsAsync(guild, 1, 15, EventTypeFilter.Challenges)));
+
+        Assert.Equal(2, (await queries.SearchPostedAsync(guild, false, null, 25)).Count);
+        Assert.Equal(["26-10-000001"], Ids(await queries.SearchPostedAsync(guild, false, null, 25, EventTypeFilter.Cups)));
+        Assert.Equal(["26-10-000002"], Ids(await queries.SearchPostedAsync(guild, false, "league", 25, EventTypeFilter.Challenges)));
+    }
+
+    [Theory]
+    [InlineData(EventTypeFilter.All, PokemonEventType.Cup, true)]
+    [InlineData(EventTypeFilter.All, PokemonEventType.Challenge, true)]
+    [InlineData(EventTypeFilter.Cups, PokemonEventType.Cup, true)]
+    [InlineData(EventTypeFilter.Cups, PokemonEventType.Challenge, false)]
+    [InlineData(EventTypeFilter.Challenges, PokemonEventType.Challenge, true)]
+    [InlineData(EventTypeFilter.Challenges, PokemonEventType.Cup, false)]
+    public void Type_filter_matches(EventTypeFilter filter, PokemonEventType type, bool expected) =>
+        Assert.Equal(expected, filter.Matches(type));
 }
