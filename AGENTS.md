@@ -20,3 +20,20 @@ Auto-Clarity: plain prose for security warnings, irreversible actions, step orde
 Boundaries: code, comments, commits, PRs, docs written normal.
 Floor: code, commands, paths, numbers and error strings verbatim; never drop not/never/no/only.
 <!-- caveman-end -->
+
+## Keep documentation current
+
+Every code change ships with the doc updates it needs, in the same commit or PR. Before finishing a change,
+check this table and update each doc the change touches.
+
+| If the change... | Update |
+|---|---|
+| Adds, removes or changes a table, column, index, relationship or enum stored in SQLite (any entity in `src/PorygonBot.Domain`, `AppDbContext`, or a new migration) | `docs/db-schemas.md`: the table's section, the overview, and the migration list |
+| Adds, removes or changes an environment variable or `appsettings.json` setting, or changes a default | `README.md` (Environment variables), `.env.example`, and `docs/setup.md` if a deployer must set it |
+| Changes the `Dockerfile`, `docker-compose.yml`, volume, database path, compose project name, ports or outbound hosts | `docs/setup.md` and `docs/operations.md`; add a migration note to `docs/operations.md` if existing hosts need manual steps |
+| Adds, removes or renames a slash command or option, or changes required Discord permissions, scopes or intents | `README.md` (Commands, Discord setup) and `docs/setup.md` |
+| Changes how PokéData or Nominatim is called (polling, backoff, limits, caching) | `README.md` (How PokéData is polled) and `docs/operations.md` troubleshooting |
+| Changes a log line or diagnostics field that the docs quote | Every doc that quotes it (`grep` for the old text) |
+
+Verify commands, names and defaults in docs against the code, not from memory. If no doc needs changing, say so
+in the PR description.
