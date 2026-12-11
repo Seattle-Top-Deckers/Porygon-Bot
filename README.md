@@ -1,4 +1,6 @@
-# LeagueScout
+# PorygonBot
+
+A fork of [LeagueScout](https://github.com/mrsquidgydev/LeagueScout) by mrsquidgy, maintained by Seattle Top Deckers.
 
 Discovers nearby Pokémon TCG League Challenges and League Cups from
 [PokéData Events](https://pokedata.ovh/events2/), posts each one once to a Discord channel,
@@ -35,9 +37,9 @@ All responses are ephemeral.
 
 ## Support
 
-LeagueScout is free to use. If it helps your community, consider supporting hosting and running costs:
+PorygonBot is free to use. If it helps your community, consider supporting hosting and running costs:
 
-[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20LeagueScout-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mrsquidgy)
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20PorygonBot-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mrsquidgy)
 
 <https://ko-fi.com/mrsquidgy>
 
@@ -154,11 +156,11 @@ Per-event changes are logged at `Debug` only.
 | Variable | Required | Default | Notes |
 |---|---|---|---|
 | `DISCORD_TOKEN` | yes | | Bot token. Never logged. |
-| `DATABASE_PATH` | no | `data/leaguescout.db` (`/data/leaguescout.db` in Docker) | SQLite file; directory is created |
+| `DATABASE_PATH` | no | `data/porygonbot.db` (`/data/porygonbot.db` in Docker) | SQLite file; directory is created |
 | `EVENT_SYNC_INTERVAL` | no | `06:00:00` | `hh:mm:ss`, minimum `00:05:00`. How often cached events are posted to servers. Does not contact PokéData. |
 | `DISCORD_COMMAND_GUILD_ID` | no | | Register commands to one server (instant). Empty = global. |
 
-PokéData settings live in `src/LeagueScout.Bot/appsettings.json` under `PokeData`. Override with env vars such
+PokéData settings live in `src/PorygonBot.Bot/appsettings.json` under `PokeData`. Override with env vars such
 as `PokeData__RefreshInterval=12:00:00`. All have defaults; existing deployments need no new settings.
 
 | Setting | Default | Notes |
@@ -173,7 +175,7 @@ as `PokeData__RefreshInterval=12:00:00`. All have defaults; existing deployments
 | `PokeData:AttemptTimeout` | `00:00:30` | Timeout per HTTP attempt |
 | `PokeData:TotalTimeout` | `00:01:30` | Timeout per request including quick retries |
 | `PokeData:MaxRetryAttempts` | `2` | Quick retries for network errors, 408 and 5xx. Never 429. |
-| `PokeData:UserAgent` | `LeagueScout/<version> (+https://github.com/mrsquidgydev/LeagueScout)` | Empty uses the default |
+| `PokeData:UserAgent` | `PorygonBot/<version> (+https://github.com/Seattle-Top-Deckers/Porygon-Bot)` | Empty uses the default |
 
 Guild filtering lives in the database, not in environment variables.
 
@@ -196,35 +198,35 @@ The container applies EF Core migrations on start, starts the PokéData refresh 
 then starts the guild sync worker. Migrations only add tables and columns; existing data is kept.
 The SQLite database persists in the `bot-data` volume mounted at `/data`.
 
-Back up the database by copying `/data/leaguescout.db` while the bot is stopped.
+Back up the database by copying `/data/porygonbot.db` while the bot is stopped.
 
 ## Develop
 
 Requires the .NET 10 SDK.
 
 ```sh
-dotnet build LeagueScout.slnx
-dotnet test LeagueScout.slnx
+dotnet build PorygonBot.slnx
+dotnet test PorygonBot.slnx
 docker build --target test .                 # run tests in Linux
-DISCORD_TOKEN=... dotnet run --project src/LeagueScout.Bot
+DISCORD_TOKEN=... dotnet run --project src/PorygonBot.Bot
 ```
 
 Add a migration after changing the model:
 
 ```sh
 dotnet tool restore
-dotnet ef migrations add <Name> --project src/LeagueScout.Infrastructure --startup-project src/LeagueScout.Infrastructure --output-dir Persistence/Migrations
+dotnet ef migrations add <Name> --project src/PorygonBot.Infrastructure --startup-project src/PorygonBot.Infrastructure --output-dir Persistence/Migrations
 ```
 
 ## Project layout
 
 | Project | Responsibility |
 |---|---|
-| `LeagueScout.Domain` | Entities and rules: `PokemonEvent` (canonical cached event, change and missing detection), `DatasetSyncState`, `GuildConfiguration`, `GuildEventMessage`, `EventRsvp` |
-| `LeagueScout.Application` | `IEventProvider`; `Caching/` (`EventDataset` keys, `EventCacheService` refresh + backoff, `IKeyedLock`, `CachedEventReader`, diagnostics); `EventSyncService` (cache to Discord); `RsvpService`, queries, `IEventMessagePublisher`, `IApplicationDbContext` |
-| `LeagueScout.Infrastructure` | EF Core `AppDbContext` + SQLite migrations, `PokeDataEventProvider` (DTOs stay here, HTTP error classification), time-zone lookup |
-| `LeagueScout.Bot` | Host, Discord.Net client, slash commands, RSVP buttons, embeds, `EventCacheRefreshWorker`, `EventSyncWorker` |
-| `LeagueScout.Tests` | xUnit tests against in-memory SQLite with the real migrations |
+| `PorygonBot.Domain` | Entities and rules: `PokemonEvent` (canonical cached event, change and missing detection), `DatasetSyncState`, `GuildConfiguration`, `GuildEventMessage`, `EventRsvp` |
+| `PorygonBot.Application` | `IEventProvider`; `Caching/` (`EventDataset` keys, `EventCacheService` refresh + backoff, `IKeyedLock`, `CachedEventReader`, diagnostics); `EventSyncService` (cache to Discord); `RsvpService`, queries, `IEventMessagePublisher`, `IApplicationDbContext` |
+| `PorygonBot.Infrastructure` | EF Core `AppDbContext` + SQLite migrations, `PokeDataEventProvider` (DTOs stay here, HTTP error classification), time-zone lookup |
+| `PorygonBot.Bot` | Host, Discord.Net client, slash commands, RSVP buttons, embeds, `EventCacheRefreshWorker`, `EventSyncWorker` |
+| `PorygonBot.Tests` | xUnit tests against in-memory SQLite with the real migrations |
 
 ### Data source
 

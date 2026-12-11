@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PorygonBot.Application/PorygonBot.Application.csproj" />
+    <Project Path="src/PorygonBot.Bot/PorygonBot.Bot.csproj" />
+    <Project Path="src/PorygonBot.Domain/PorygonBot.Domain.csproj" />
+    <Project Path="src/PorygonBot.Infrastructure/PorygonBot.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PorygonBot.Tests/PorygonBot.Tests.csproj" />
+  </Folder>
+</Solution>
