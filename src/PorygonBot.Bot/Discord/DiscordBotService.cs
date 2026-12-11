@@ -40,22 +40,33 @@ public sealed class DiscordBotService(
 
     private async Task OnReadyAsync()
     {
-        try
+        if (options.CommandGuildIds.Count > 0)
         {
-            if (options.CommandGuildId is { } guildId)
+            // Register to each guild separately so one bad ID (or a server the bot is not in) does not block the rest.
+            foreach (var guildId in options.CommandGuildIds)
             {
-                await interactions.RegisterCommandsToGuildAsync(guildId);
-                logger.LogInformation("Slash commands registered to guild {GuildId}", guildId);
+                try
+                {
+                    await interactions.RegisterCommandsToGuildAsync(guildId);
+                    logger.LogInformation("Slash commands registered to guild {GuildId}", guildId);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "Slash command registration failed for guild {GuildId}", guildId);
+                }
             }
-            else
+        }
+        else
+        {
+            try
             {
                 await interactions.RegisterCommandsGloballyAsync();
                 logger.LogInformation("Slash commands registered globally");
             }
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Slash command registration failed");
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Slash command registration failed");
+            }
         }
 
         logger.LogInformation("Discord connected as {BotUser} in {GuildCount} guild(s)", client.CurrentUser, client.Guilds.Count);
