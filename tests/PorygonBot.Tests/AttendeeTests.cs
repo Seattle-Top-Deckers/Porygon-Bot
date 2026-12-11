@@ -173,7 +173,7 @@ public class AttendeeTests : IDisposable
     }
 
     [Fact]
-    public async Task Search_lists_upcoming_soonest_first_and_past_newest_first()
+    public async Task Picker_lists_upcoming_until_the_user_types_then_searches_past_events_too()
     {
         await PostEventAsync("26-10-000001", _h.Now.AddDays(1));
         await PostEventAsync("26-10-000002", _h.Now.AddDays(2));
@@ -183,14 +183,20 @@ public class AttendeeTests : IDisposable
 
         await using var db = _h.Database.CreateContext();
         var queries = new EventQueryService(db, _h.Clock);
+        string[] Ids(IEnumerable<GuildEventListing> l) => l.Select(x => x.Event.SourceEventId).ToArray();
 
-        var upcoming = await queries.SearchPostedAsync(TestHarness.GuildId, past: false, text: null, limit: 25);
-        var past = await queries.SearchPostedAsync(TestHarness.GuildId, past: true, text: null, limit: 25);
-        var otherGuild = await queries.SearchPostedAsync(999, past: false, text: null, limit: 25);
+        // Nothing typed: upcoming only, soonest first.
+        Assert.Equal(["26-10-000004", "26-10-000003"], Ids(await queries.SearchPostedAsync(TestHarness.GuildId, null, 25)));
+        Assert.Equal(["26-10-000004", "26-10-000003"], Ids(await queries.SearchPostedAsync(TestHarness.GuildId, "  ", 25)));
 
-        Assert.Equal(["26-10-000004", "26-10-000003"], upcoming.Select(l => l.Event.SourceEventId));
-        Assert.Equal(["26-10-000002", "26-10-000001"], past.Select(l => l.Event.SourceEventId));
-        Assert.Empty(otherGuild);
+        // Typed: upcoming soonest first, then past newest first.
+        Assert.Equal(
+            ["26-10-000004", "26-10-000003", "26-10-000002", "26-10-000001"],
+            Ids(await queries.SearchPostedAsync(TestHarness.GuildId, "league", 25)));
+        Assert.Equal(["26-10-000004", "26-10-000003", "26-10-000002"], Ids(await queries.SearchPostedAsync(TestHarness.GuildId, "league", 3)));
+        Assert.Equal(["26-10-000001"], Ids(await queries.SearchPostedAsync(TestHarness.GuildId, "000001", 25)));
+
+        Assert.Empty(await queries.SearchPostedAsync(999, "league", 25));
     }
 
     [Fact]
@@ -201,15 +207,15 @@ public class AttendeeTests : IDisposable
         await using var db = _h.Database.CreateContext();
         var queries = new EventQueryService(db, _h.Clock);
 
-        Assert.Single(await queries.SearchPostedAsync(TestHarness.GuildId, false, "example GAMES", 25)); // venue
-        Assert.Single(await queries.SearchPostedAsync(TestHarness.GuildId, false, "dall", 25)); // city
-        Assert.Single(await queries.SearchPostedAsync(TestHarness.GuildId, false, "000001", 25)); // name
-        Assert.Empty(await queries.SearchPostedAsync(TestHarness.GuildId, false, "brick", 25));
-        Assert.Empty(await queries.SearchPostedAsync(TestHarness.GuildId, false, "%", 25)); // wildcards are literal
+        Assert.Single(await queries.SearchPostedAsync(TestHarness.GuildId, "example GAMES", 25)); // venue
+        Assert.Single(await queries.SearchPostedAsync(TestHarness.GuildId, "dall", 25)); // city
+        Assert.Single(await queries.SearchPostedAsync(TestHarness.GuildId, "000001", 25)); // name
+        Assert.Empty(await queries.SearchPostedAsync(TestHarness.GuildId, "brick", 25));
+        Assert.Empty(await queries.SearchPostedAsync(TestHarness.GuildId, "%", 25)); // wildcards are literal
     }
 
     [Fact]
-    public async Task Type_filter_applies_to_upcoming_mine_and_the_event_picker()
+    public async Task Type_filter_applies_to_upcoming_and_mine()
     {
         _h.Provider.Events.Add(_h.SourceEvent("26-10-000001", type: PokemonEventType.Cup));
         _h.Provider.Events.Add(_h.SourceEvent("26-10-000002", type: PokemonEventType.Challenge));
@@ -231,10 +237,6 @@ public class AttendeeTests : IDisposable
         Assert.Equal(["26-10-000001", "26-10-000002"], Ids(await queries.GetUserEventsAsync(guild, 1, 15)));
         Assert.Equal(["26-10-000001"], Ids(await queries.GetUserEventsAsync(guild, 1, 15, EventTypeFilter.Cups)));
         Assert.Equal(["26-10-000002"], Ids(await queries.GetUserEventsAsync(guild, 1, 15, EventTypeFilter.Challenges)));
-
-        Assert.Equal(2, (await queries.SearchPostedAsync(guild, false, null, 25)).Count);
-        Assert.Equal(["26-10-000001"], Ids(await queries.SearchPostedAsync(guild, false, null, 25, EventTypeFilter.Cups)));
-        Assert.Equal(["26-10-000002"], Ids(await queries.SearchPostedAsync(guild, false, "league", 25, EventTypeFilter.Challenges)));
     }
 
     [Theory]

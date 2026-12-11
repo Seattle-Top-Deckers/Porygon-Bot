@@ -30,7 +30,7 @@ PokéData events.php ──► EventCacheRefreshWorker ──► shared event ca
 |---|---|---|
 | `/events upcoming` | everyone | Next upcoming events posted in this server |
 | `/events mine` | everyone | Upcoming events you marked Interested or Going |
-| `/events details` | everyone | An event's details and who's going. Pick the event from the autocomplete list (date and name); `when:Past` lists past events instead of upcoming ones. |
+| `/events details` | everyone | An event's details and who's going. Pick the event from the autocomplete list (date and name). It shows upcoming events until you type; typing searches every event, past ones included. |
 | `/events near` | everyone | Live PokéData search for Challenges and Cups near a place you type, e.g. `location:Austin, TX radius:50` |
 | `/eventbot status` | everyone | This server's configuration |
 | `/eventbot configure` | Manage Server | Set channel, location, event types, look-ahead, enable/disable |
@@ -39,8 +39,8 @@ PokéData events.php ──► EventCacheRefreshWorker ──► shared event ca
 
 All responses are ephemeral.
 
-`/events upcoming`, `/events mine`, `/events near` and `/events details` take an optional `type` option: `All`
-(default), `Cups` or `Challenges`. In `/events details` it narrows the event suggestions, which Discord caps at 25.
+`/events upcoming`, `/events mine` and `/events near` take an optional `type` option: `All` (default), `Cups` or
+`Challenges`.
 
 ## Support
 

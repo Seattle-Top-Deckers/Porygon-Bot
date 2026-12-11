@@ -14,11 +14,14 @@ public sealed class EventsModule(
     EventQueryService queries, NearbyEventSearchService nearby, RsvpService rsvps, UserCooldown cooldown)
     : InteractionModuleBase<SocketInteractionContext>
 {
+    /// <summary>Name of the Cups/Challenges filter option on upcoming, mine and near.</summary>
+    public const string TypeOption = "type";
+
     private const int ListLimit = 15;
     private static readonly TimeSpan NearCooldown = TimeSpan.FromSeconds(30);
 
     [SlashCommand("upcoming", "Show upcoming events the bot knows about")]
-    public async Task UpcomingAsync([Summary(EventAutocompleteHandler.TypeOption, "Cups, Challenges or both (default all)")] EventTypeFilter type = EventTypeFilter.All)
+    public async Task UpcomingAsync([Summary(TypeOption, "Cups, Challenges or both (default all)")] EventTypeFilter type = EventTypeFilter.All)
     {
         var events = await queries.GetUpcomingAsync(Context.Guild.Id, ListLimit, type);
         if (events.Count == 0)
@@ -31,7 +34,7 @@ public sealed class EventsModule(
     }
 
     [SlashCommand("mine", "Show events you're interested in or going to")]
-    public async Task MineAsync([Summary(EventAutocompleteHandler.TypeOption, "Cups, Challenges or both (default all)")] EventTypeFilter type = EventTypeFilter.All)
+    public async Task MineAsync([Summary(TypeOption, "Cups, Challenges or both (default all)")] EventTypeFilter type = EventTypeFilter.All)
     {
         var events = await queries.GetUserEventsAsync(Context.Guild.Id, Context.User.Id, ListLimit, type);
         if (events.Count == 0)
@@ -45,9 +48,7 @@ public sealed class EventsModule(
 
     [SlashCommand("details", "Show an event's details and who's going")]
     public async Task DetailsAsync(
-        [Summary("event", "Start typing to pick an event")][Autocomplete(typeof(EventAutocompleteHandler))] string eventId,
-        [Summary(EventAutocompleteHandler.WhenOption, "Pick from upcoming or past events (default upcoming)")] EventTimeframe when = EventTimeframe.Upcoming,
-        [Summary(EventAutocompleteHandler.TypeOption, "Pick from Cups, Challenges or both (default all)")] EventTypeFilter type = EventTypeFilter.All)
+        [Summary("event", "Pick an upcoming event, or type to search all events")][Autocomplete(typeof(EventAutocompleteHandler))] string eventId)
     {
         // The value comes from autocomplete, but users can also type free text: validate it.
         var listing = Guid.TryParseExact(eventId, "N", out var id)
@@ -76,7 +77,7 @@ public sealed class EventsModule(
         [Summary("radius", "Search radius (default 50)")][MinValue(1)][MaxValue(500)] double radius = 50,
         [Summary("unit", "Radius unit (default miles)")] DistanceUnit unit = DistanceUnit.Miles,
         [Summary("days", "How many days ahead to look (default 30)")][MinValue(1)][MaxValue(120)] int days = 30,
-        [Summary(EventAutocompleteHandler.TypeOption, "Cups, Challenges or both (default all)")] EventTypeFilter type = EventTypeFilter.All)
+        [Summary(TypeOption, "Cups, Challenges or both (default all)")] EventTypeFilter type = EventTypeFilter.All)
     {
         if (!cooldown.TryStart("events-near", Context.User.Id, NearCooldown, out var remaining))
         {

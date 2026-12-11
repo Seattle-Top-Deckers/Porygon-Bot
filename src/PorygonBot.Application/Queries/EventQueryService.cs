@@ -51,35 +51,45 @@ public class EventQueryService(IApplicationDbContext db, TimeProvider clock)
     }
 
     /// <summary>
-    /// Events posted in the guild whose name, venue or city contains <paramref name="text"/> (case-insensitive).
-    /// Upcoming events are soonest first; past events (already started) are newest first.
-    /// Includes events marked possibly cancelled. <paramref name="type"/> limits it to Cups or Challenges.
+    /// Events posted in the guild, for the <c>/events details</c> picker. Includes events marked possibly cancelled.
+    /// With no <paramref name="text"/>: upcoming events, soonest first. With text: every event whose name, venue or
+    /// city contains it (case-insensitive), upcoming soonest first, then past events newest first.
     /// </summary>
     public async Task<IReadOnlyList<GuildEventListing>> SearchPostedAsync(
-        ulong guildId, bool past, string? text, int limit, EventTypeFilter type = EventTypeFilter.All,
-        CancellationToken cancellationToken = default)
+        ulong guildId, string? text, int limit, CancellationToken cancellationToken = default)
     {
         var now = clock.GetUtcNow().UtcDateTime;
 
-        var query = OfType(db.GuildEventMessages
+        var query = db.GuildEventMessages
             .AsNoTracking()
             .Include(m => m.Event)
-            .Where(m => m.GuildId == guildId), type);
+            .Where(m => m.GuildId == guildId);
 
-        query = past
-            ? query.Where(m => m.Event.StartDateTime < now).OrderByDescending(m => m.Event.StartDateTime)
-            : query.Where(m => m.Event.StartDateTime >= now).OrderBy(m => m.Event.StartDateTime);
-
-        if (!string.IsNullOrWhiteSpace(text))
+        var searching = !string.IsNullOrWhiteSpace(text);
+        if (searching)
         {
-            var pattern = $"%{EscapeLike(text.Trim())}%";
+            var pattern = $"%{EscapeLike(text!.Trim())}%";
             query = query.Where(m =>
                 EF.Functions.Like(m.Event.Name, pattern, LikeEscape)
                 || EF.Functions.Like(m.Event.VenueName!, pattern, LikeEscape)
                 || EF.Functions.Like(m.Event.City!, pattern, LikeEscape));
         }
 
-        var messages = await query.Take(limit).ToListAsync(cancellationToken);
+        var messages = await query
+            .Where(m => m.Event.StartDateTime >= now)
+            .OrderBy(m => m.Event.StartDateTime)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
+        if (searching && messages.Count < limit)
+        {
+            messages.AddRange(await query
+                .Where(m => m.Event.StartDateTime < now)
+                .OrderByDescending(m => m.Event.StartDateTime)
+                .Take(limit - messages.Count)
+                .ToListAsync(cancellationToken));
+        }
+
         return messages.Select(m => new GuildEventListing(m.Event, m)).ToList();
     }
 

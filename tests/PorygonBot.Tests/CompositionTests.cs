@@ -65,7 +65,7 @@ public class CompositionTests
             .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 
     [Fact]
-    public async Task Events_details_command_has_an_autocompleted_event_and_an_optional_timeframe()
+    public async Task Events_details_command_has_only_an_autocompleted_event()
     {
         await using var provider = BuildServices();
         using var scope = provider.CreateScope();
@@ -74,20 +74,16 @@ public class CompositionTests
         await interactions.AddModuleAsync<EventsModule>(scope.ServiceProvider);
 
         var details = Assert.Single(interactions.SlashCommands, c => c.Name == "details");
-        var eventOption = Assert.Single(details.Parameters, p => p.Name == "event");
+        var eventOption = Assert.Single(details.Parameters);
+        Assert.Equal("event", eventOption.Name);
         Assert.True(eventOption.IsAutocomplete);
         Assert.True(eventOption.IsRequired);
-
-        var when = Assert.Single(details.Parameters, p => p.Name == EventAutocompleteHandler.WhenOption);
-        Assert.False(when.IsRequired);
-        Assert.Equal(EventTimeframe.Upcoming, when.DefaultValue);
     }
 
     [Theory]
     [InlineData("upcoming")]
     [InlineData("mine")]
     [InlineData("near")]
-    [InlineData("details")]
     public async Task Events_commands_have_an_optional_type_filter_defaulting_to_all(string command)
     {
         await using var provider = BuildServices();
@@ -97,7 +93,7 @@ public class CompositionTests
         await interactions.AddModuleAsync<EventsModule>(scope.ServiceProvider);
 
         var slash = Assert.Single(interactions.SlashCommands, c => c.Name == command);
-        var type = Assert.Single(slash.Parameters, p => p.Name == EventAutocompleteHandler.TypeOption);
+        var type = Assert.Single(slash.Parameters, p => p.Name == EventsModule.TypeOption);
         Assert.False(type.IsRequired);
         Assert.Equal(EventTypeFilter.All, type.DefaultValue);
     }
