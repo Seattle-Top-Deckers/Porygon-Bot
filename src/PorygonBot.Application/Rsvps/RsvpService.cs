@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using PorygonBot.Application.Members;
 using PorygonBot.Application.Persistence;
 using PorygonBot.Domain;
 
@@ -23,6 +24,7 @@ public class RsvpService(IApplicationDbContext db, TimeProvider clock, ILogger<R
     /// <summary>
     /// Sets the user's RSVP for an event in a guild, replacing any existing status.
     /// The event must have been posted in that guild as <paramref name="messageId"/>.
+    /// <paramref name="displayName"/> is the member's server nickname, stored for attendee lists.
     /// </summary>
     public async Task<RsvpResult> SetRsvpAsync(
         ulong guildId,
@@ -30,6 +32,7 @@ public class RsvpService(IApplicationDbContext db, TimeProvider clock, ILogger<R
         ulong userId,
         Guid eventId,
         RsvpStatus status,
+        string? displayName = null,
         CancellationToken cancellationToken = default)
     {
         var message = await db.GuildEventMessages
@@ -63,6 +66,12 @@ public class RsvpService(IApplicationDbContext db, TimeProvider clock, ILogger<R
             try
             {
                 await UpsertAsync(guildId, userId, eventId, status, now, cancellationToken);
+                if (displayName is not null
+                    && await GuildMemberService.UpsertAsync(db, guildId, userId, displayName, now, createIfMissing: true, cancellationToken))
+                {
+                    await db.SaveChangesAsync(cancellationToken);
+                }
+
                 break;
             }
             catch (DbUpdateException) when (attempt == 1)
@@ -86,6 +95,32 @@ public class RsvpService(IApplicationDbContext db, TimeProvider clock, ILogger<R
         int CountOf(RsvpStatus s) => counts.SingleOrDefault(c => c.Status == s)?.Count ?? 0;
 
         return new RsvpSummary(CountOf(RsvpStatus.Interested), CountOf(RsvpStatus.Going), CountOf(RsvpStatus.NotGoing));
+    }
+
+    /// <summary>
+    /// Members marked Going or Interested for an event in a guild: Going first, then Interested,
+    /// each sorted by stored name (members with no stored name last).
+    /// </summary>
+    public async Task<IReadOnlyList<Attendee>> GetAttendeesAsync(Guid eventId, ulong guildId, CancellationToken cancellationToken = default)
+    {
+        var rows = await (
+                from r in db.EventRsvps.AsNoTracking()
+                where r.EventId == eventId
+                      && r.GuildId == guildId
+                      && (r.Status == RsvpStatus.Going || r.Status == RsvpStatus.Interested)
+                join m in db.GuildMembers.AsNoTracking()
+                    on new { r.GuildId, r.DiscordUserId } equals new { m.GuildId, m.DiscordUserId } into names
+                from m in names.DefaultIfEmpty()
+                select new { r.DiscordUserId, r.Status, Name = m == null ? null : m.DisplayName, LeftAt = m == null ? null : m.LeftAt })
+            .ToListAsync(cancellationToken);
+
+        return rows
+            .Select(x => new Attendee(x.DiscordUserId, x.Status, x.Name, x.LeftAt is not null))
+            .OrderBy(a => a.Status == RsvpStatus.Going ? 0 : 1)
+            .ThenBy(a => a.DisplayName is null ? 1 : 0)
+            .ThenBy(a => a.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(a => a.UserId)
+            .ToList();
     }
 
     private async Task UpsertAsync(

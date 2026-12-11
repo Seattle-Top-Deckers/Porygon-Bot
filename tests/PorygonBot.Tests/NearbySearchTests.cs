@@ -101,6 +101,34 @@ public class NearbySearchTests
     }
 
     [Fact]
+    public async Task Type_filter_narrows_results_and_shares_one_source_request()
+    {
+        _geocoder.Places["austin, tx"] = Austin;
+        var challenge = Event("challenge", Now.AddDays(2));
+        challenge.EventType = PokemonEventType.Challenge;
+        _provider.Events = [Event("cup", Now.AddDays(1)), challenge];
+        var service = CreateService();
+
+        var all = await service.SearchAsync("Austin, TX", 50, DistanceUnit.Miles, 30);
+        var cups = await service.SearchAsync("Austin, TX", 50, DistanceUnit.Miles, 30, EventTypeFilter.Cups);
+        var challenges = await service.SearchAsync("Austin, TX", 50, DistanceUnit.Miles, 30, EventTypeFilter.Challenges);
+
+        Assert.Equal(["cup", "challenge"], all!.Events.Select(e => e.Event.SourceEventId));
+        Assert.Equal(["cup"], cups!.Events.Select(e => e.Event.SourceEventId));
+        Assert.Equal(["challenge"], challenges!.Events.Select(e => e.Event.SourceEventId));
+        Assert.Equal(1, _provider.Calls);
+    }
+
+    [Fact]
+    public void Nearby_list_names_the_filtered_type()
+    {
+        var result = new NearbyEventSearchResult(Austin, []);
+
+        Assert.Contains("*League Challenges and Cups within", EventEmbedBuilder.BuildNearbyList(result, 50, DistanceUnit.Miles, 30, 15).Description);
+        Assert.Contains("*League Cups within", EventEmbedBuilder.BuildNearbyList(result, 50, DistanceUnit.Miles, 30, 15, EventTypeFilter.Cups).Description);
+    }
+
+    [Fact]
     public void Distance_is_null_without_event_coordinates()
     {
         Assert.Null(NearbyEventSearchService.Distance(Austin, Event("x", Now, lat: null, lng: null), DistanceUnit.Miles));

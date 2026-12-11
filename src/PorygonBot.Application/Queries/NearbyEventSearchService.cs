@@ -21,9 +21,13 @@ public class NearbyEventSearchService(IGeocoder geocoder, IEventProvider provide
     private static readonly TimeSpan GeocodeMissCacheDuration = TimeSpan.FromHours(1);
     private static readonly TimeSpan EventCacheDuration = TimeSpan.FromMinutes(15);
 
-    /// <summary>Upcoming events within the radius, soonest first. Returns null when the place is not found.</summary>
+    /// <summary>
+    /// Upcoming events within the radius, soonest first. Returns null when the place is not found.
+    /// <paramref name="type"/> filters the results locally, so every type shares one cached source request.
+    /// </summary>
     public async Task<NearbyEventSearchResult?> SearchAsync(
-        string place, double radius, DistanceUnit unit, int lookAheadDays, CancellationToken cancellationToken = default)
+        string place, double radius, DistanceUnit unit, int lookAheadDays, EventTypeFilter type = EventTypeFilter.All,
+        CancellationToken cancellationToken = default)
     {
         var location = await GeocodeAsync(place.Trim(), cancellationToken);
         if (location is null) return null;
@@ -48,7 +52,7 @@ public class NearbyEventSearchService(IGeocoder geocoder, IEventProvider provide
         var events = await GetEventsAsync(criteria, cancellationToken);
 
         var nearby = events
-            .Where(e => e.Status == EventStatus.Active && !e.HasStarted(now))
+            .Where(e => e.Status == EventStatus.Active && !e.HasStarted(now) && type.Matches(e.EventType))
             .Select(e => new NearbyEvent(e, Distance(location, e, unit)))
             .OrderBy(e => e.Event.StartDateTime)
             .ThenBy(e => e.Distance)

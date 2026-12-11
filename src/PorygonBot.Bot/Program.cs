@@ -20,7 +20,9 @@ builder.Services.AddInfrastructure(builder.Configuration, botOptions.DatabasePat
 
 builder.Services.AddSingleton(new DiscordSocketClient(new DiscordSocketConfig
 {
-    GatewayIntents = GatewayIntents.Guilds,
+    // GuildMembers is privileged: enable "Server Members Intent" in the Developer Portal (Bot page).
+    // It keeps attendee names current and tells the bot when members leave.
+    GatewayIntents = GatewayIntents.Guilds | GatewayIntents.GuildMembers,
     LogLevel = LogSeverity.Info,
 }));
 builder.Services.AddSingleton(sp => new InteractionService(
@@ -34,6 +36,8 @@ builder.Services.AddSingleton<CacheRefreshTrigger>();
 builder.Services.AddSingleton<UserCooldown>();
 builder.Services.AddSingleton<IEventMessagePublisher, DiscordEventPublisher>();
 
+// Before DiscordBotService so it is subscribed before the client connects.
+builder.Services.AddHostedService<GuildMemberTracker>();
 builder.Services.AddHostedService<DiscordBotService>();
 builder.Services.AddHostedService<EventCacheRefreshWorker>();
 builder.Services.AddHostedService<EventSyncWorker>();

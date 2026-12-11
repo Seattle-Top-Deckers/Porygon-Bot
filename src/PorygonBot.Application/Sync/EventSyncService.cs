@@ -86,12 +86,16 @@ public class EventSyncService(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>Re-renders every post whose event changed materially (including removal) after the post was last rendered.</summary>
+    /// <summary>
+    /// Re-renders every post whose event changed materially (including removal) after the post was last rendered,
+    /// and every post rendered with an older layout version.
+    /// </summary>
     private async Task UpdateChangedMessagesAsync(DateTime now, SyncResult result, CancellationToken cancellationToken)
     {
+        var layoutVersion = publisher.LayoutVersion;
         var messages = await db.GuildEventMessages
             .Include(m => m.Event)
-            .Where(m => m.Event.LastModifiedAt > m.LastUpdatedAt)
+            .Where(m => m.Event.LastModifiedAt > m.LastUpdatedAt || m.LayoutVersion < layoutVersion)
             .ToListAsync(cancellationToken);
 
         foreach (var message in messages)
@@ -115,6 +119,7 @@ public class EventSyncService(
 
             // Stamp even on failure: one attempt per change, so a deleted message is not retried every run.
             message.LastUpdatedAt = now;
+            message.LayoutVersion = layoutVersion;
             await db.SaveChangesAsync(cancellationToken);
         }
     }
@@ -155,6 +160,7 @@ public class EventSyncService(
                 MessageId = messageId,
                 CreatedAt = now,
                 LastUpdatedAt = now,
+                LayoutVersion = publisher.LayoutVersion,
             });
             await db.SaveChangesAsync(cancellationToken);
             result.MessagesCreated++;

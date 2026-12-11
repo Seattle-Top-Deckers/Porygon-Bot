@@ -19,6 +19,9 @@ PokéData events.php ──► EventCacheRefreshWorker ──► shared event ca
 - Edits the existing post when the date, time, venue, location, type or link changes.
 - Marks posts "Possibly cancelled" when an upcoming event is missing from 2 successful PokéData refreshes in a row. Reverts if it returns.
 - One RSVP per user per event. Clicking another button changes it. Counts update on the post.
+- "Who's going?" button and `/events details` list who is Going, then Interested, alphabetically by server
+  nickname. Members are shown as mentions without pinging anyone. Members who leave the server are dropped from
+  upcoming events and shown by their last known nickname on past ones.
 - Shows dates with Discord timestamps, so each user sees their own time zone.
 
 ## Commands
@@ -27,6 +30,7 @@ PokéData events.php ──► EventCacheRefreshWorker ──► shared event ca
 |---|---|---|
 | `/events upcoming` | everyone | Next upcoming events posted in this server |
 | `/events mine` | everyone | Upcoming events you marked Interested or Going |
+| `/events details` | everyone | An event's details and who's going. Pick the event from the autocomplete list (date and name). It shows upcoming events until you type; typing searches every event, past ones included. |
 | `/events near` | everyone | Live PokéData search for Challenges and Cups near a place you type, e.g. `location:Austin, TX radius:50` |
 | `/eventbot status` | everyone | This server's configuration |
 | `/eventbot configure` | Manage Server | Set channel, location, event types, look-ahead, enable/disable |
@@ -34,6 +38,9 @@ PokéData events.php ──► EventCacheRefreshWorker ──► shared event ca
 | `/donate` | everyone | Link to the Ko-fi page to support hosting costs |
 
 All responses are ephemeral.
+
+`/events upcoming`, `/events mine` and `/events near` take an optional `type` option: `All` (default), `Cups` or
+`Challenges`.
 
 ## Support
 
@@ -48,7 +55,8 @@ Run `/donate` in Discord to get the link from the bot.
 ## Discord setup
 
 1. Create an application at <https://discord.com/developers/applications>.
-2. **Bot** tab: reset and copy the token. No privileged intents are needed.
+2. **Bot** tab: reset and copy the token, and turn on **Server Members Intent** (privileged). The bot needs it to
+   keep attendee names current and to notice members leaving. Without it the bot cannot connect.
 3. Invite the bot. Replace `APP_ID` with the application ID:
    `https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot%20applications.commands&permissions=19456`
    (View Channels, Send Messages, Embed Links).
@@ -229,7 +237,7 @@ dotnet ef migrations add <Name> --project src/PorygonBot.Infrastructure --startu
 | `PorygonBot.Domain` | Entities and rules: `PokemonEvent` (canonical cached event, change and missing detection), `DatasetSyncState`, `GuildConfiguration`, `GuildEventMessage`, `EventRsvp` |
 | `PorygonBot.Application` | `IEventProvider`; `Caching/` (`EventDataset` keys, `EventCacheService` refresh + backoff, `IKeyedLock`, `CachedEventReader`, diagnostics); `EventSyncService` (cache to Discord); `RsvpService`, queries, `IEventMessagePublisher`, `IApplicationDbContext` |
 | `PorygonBot.Infrastructure` | EF Core `AppDbContext` + SQLite migrations, `PokeDataEventProvider` (DTOs stay here, HTTP error classification), time-zone lookup |
-| `PorygonBot.Bot` | Host, Discord.Net client, slash commands, RSVP buttons, embeds, `EventCacheRefreshWorker`, `EventSyncWorker` |
+| `PorygonBot.Bot` | Host, Discord.Net client, slash commands, RSVP and "Who's going?" buttons, embeds, member tracking, `EventCacheRefreshWorker`, `EventSyncWorker` |
 | `PorygonBot.Tests` | xUnit tests against in-memory SQLite with the real migrations |
 
 ### Data source

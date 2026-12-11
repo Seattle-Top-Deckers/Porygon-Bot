@@ -1,10 +1,12 @@
+using Discord;
 using Discord.Interactions;
 using Discord.WebSocket;
+using PorygonBot.Application.Queries;
 using PorygonBot.Application.Rsvps;
 
 namespace PorygonBot.Bot.Discord.Modules;
 
-public sealed class RsvpModule(RsvpService rsvpService, ILogger<RsvpModule> logger)
+public sealed class RsvpModule(RsvpService rsvpService, EventQueryService queries, ILogger<RsvpModule> logger)
     : InteractionModuleBase<SocketInteractionContext>
 {
     private SocketMessageComponent Component => (SocketMessageComponent)Context.Interaction;
@@ -27,8 +29,9 @@ public sealed class RsvpModule(RsvpService rsvpService, ILogger<RsvpModule> logg
             return;
         }
 
+        var displayName = (Context.User as SocketGuildUser)?.DisplayName ?? Context.User.GlobalName ?? Context.User.Username;
         var result = await rsvpService.SetRsvpAsync(
-            Context.Guild.Id, Component.Message.Id, Context.User.Id, eventId, status);
+            Context.Guild.Id, Component.Message.Id, Context.User.Id, eventId, status, displayName);
 
         if (!result.Succeeded)
         {
@@ -46,5 +49,33 @@ public sealed class RsvpModule(RsvpService rsvpService, ILogger<RsvpModule> logg
         await FollowupAsync(
             $"You're marked as **{EventEmbedBuilder.StatusLabel(status)}** for {EventEmbedBuilder.ShortName(result.Event!)}.",
             ephemeral: true);
+    }
+
+    [ComponentInteraction(AttendeesButtonId.Prefix + ":*", ignoreGroupNames: true)]
+    public async Task ShowAttendeesAsync(string eventToken)
+    {
+        if (Context.Guild is null)
+        {
+            await RespondAsync("Attendee lists only work inside a server.", ephemeral: true);
+            return;
+        }
+
+        var listing = RsvpButtonId.TryParseEventId(eventToken, out var eventId)
+            ? await queries.GetPostedAsync(Context.Guild.Id, eventId)
+            : null;
+        if (listing is null)
+        {
+            logger.LogWarning("Rejected attendee list request {CustomId}", Component.Data.CustomId);
+            await RespondAsync("This event isn't tracked in this server.", ephemeral: true);
+            return;
+        }
+
+        var attendees = await rsvpService.GetAttendeesAsync(eventId, Context.Guild.Id);
+        var header = $"**Who's going to {Format.Sanitize(EventEmbedBuilder.ShortName(listing.Event))}**";
+
+        await RespondAsync(
+            EventEmbedBuilder.BuildAttendeeList(header, attendees),
+            ephemeral: true,
+            allowedMentions: AllowedMentions.None);
     }
 }

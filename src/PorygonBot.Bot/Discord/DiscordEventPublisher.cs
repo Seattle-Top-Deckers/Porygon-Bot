@@ -8,6 +8,8 @@ namespace PorygonBot.Bot.Discord;
 
 public sealed class DiscordEventPublisher(DiscordSocketClient client, DiscordReadySignal ready) : IEventMessagePublisher
 {
+    public int LayoutVersion => EventEmbedBuilder.LayoutVersion;
+
     public async Task<ulong> PostAsync(
         ulong guildId, ulong channelId, PokemonEvent pokemonEvent, RsvpSummary rsvps, CancellationToken cancellationToken = default)
     {

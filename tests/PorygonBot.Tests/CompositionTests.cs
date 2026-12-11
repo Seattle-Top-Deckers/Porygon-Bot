@@ -1,3 +1,5 @@
+using Discord.Interactions;
+using Discord.WebSocket;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -7,7 +9,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using PorygonBot.Application;
 using PorygonBot.Application.Caching;
+using PorygonBot.Application.Members;
 using PorygonBot.Application.Sync;
+using PorygonBot.Bot.Discord;
+using PorygonBot.Bot.Discord.Modules;
 using PorygonBot.Domain;
 using PorygonBot.Infrastructure;
 using PorygonBot.Infrastructure.Persistence;
@@ -43,22 +48,62 @@ public class CompositionTests
         var pokemonEvent = await db.Events.SingleAsync();
         Assert.Equal(0, pokemonEvent.MissingCount);
         Assert.Null(pokemonEvent.MissingSince);
-        Assert.Equal(999UL, (await db.GuildEventMessages.SingleAsync()).MessageId);
+        var message = await db.GuildEventMessages.SingleAsync();
+        Assert.Equal(999UL, message.MessageId);
+        Assert.Equal(0, message.LayoutVersion); // re-rendered with the current layout on the next sync
+        Assert.Empty(await db.GuildMembers.ToListAsync());
         Assert.Empty(await db.DatasetSyncStates.ToListAsync());
+    }
+
+    private static ServiceProvider BuildServices() =>
+        new ServiceCollection()
+            .AddLogging()
+            .AddApplication()
+            .AddInfrastructure(new ConfigurationBuilder().Build(), ":memory:")
+            .AddSingleton<Application.Publishing.IEventMessagePublisher, FakePublisher>()
+            .AddSingleton<UserCooldown>()
+            .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+
+    [Fact]
+    public async Task Events_details_command_has_only_an_autocompleted_event()
+    {
+        await using var provider = BuildServices();
+        using var scope = provider.CreateScope();
+        using var client = new DiscordSocketClient();
+        using var interactions = new InteractionService(client);
+        await interactions.AddModuleAsync<EventsModule>(scope.ServiceProvider);
+
+        var details = Assert.Single(interactions.SlashCommands, c => c.Name == "details");
+        var eventOption = Assert.Single(details.Parameters);
+        Assert.Equal("event", eventOption.Name);
+        Assert.True(eventOption.IsAutocomplete);
+        Assert.True(eventOption.IsRequired);
+    }
+
+    [Theory]
+    [InlineData("upcoming")]
+    [InlineData("mine")]
+    [InlineData("near")]
+    public async Task Events_commands_have_an_optional_type_filter_defaulting_to_all(string command)
+    {
+        await using var provider = BuildServices();
+        using var scope = provider.CreateScope();
+        using var client = new DiscordSocketClient();
+        using var interactions = new InteractionService(client);
+        await interactions.AddModuleAsync<EventsModule>(scope.ServiceProvider);
+
+        var slash = Assert.Single(interactions.SlashCommands, c => c.Name == command);
+        var type = Assert.Single(slash.Parameters, p => p.Name == EventsModule.TypeOption);
+        Assert.False(type.IsRequired);
+        Assert.Equal(EventTypeFilter.All, type.DefaultValue);
     }
 
     [Fact]
     public void Services_resolve_with_default_configuration()
     {
-        var configuration = new ConfigurationBuilder().Build();
-        var services = new ServiceCollection()
-            .AddLogging()
-            .AddApplication()
-            .AddInfrastructure(configuration, ":memory:")
-            .AddSingleton<Application.Publishing.IEventMessagePublisher, FakePublisher>();
-
-        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        using var provider = BuildServices();
         using var scope = provider.CreateScope();
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<GuildMemberService>());
 
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<EventCacheService>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<EventSyncService>());

@@ -60,7 +60,7 @@ public class DiscordRenderingTests
     }
 
     [Fact]
-    public void Removed_event_is_flagged_and_buttons_disabled()
+    public void Removed_event_is_flagged_and_rsvp_buttons_disabled()
     {
         var ev = Event(EventStatus.Removed);
 
@@ -71,7 +71,69 @@ public class DiscordRenderingTests
         Assert.Contains("may be cancelled", embed.Description);
         var buttons = components.Components.SelectMany(row => ((Discord.ActionRowComponent)row).Components)
             .Cast<Discord.ButtonComponent>().ToList();
-        Assert.Equal(3, buttons.Count);
-        Assert.All(buttons, b => Assert.True(b.IsDisabled));
+        Assert.Equal(4, buttons.Count);
+        Assert.All(buttons.Where(b => b.CustomId.StartsWith(RsvpButtonId.Prefix)), b => Assert.True(b.IsDisabled));
+
+        // Viewing attendees stays possible on a possibly cancelled event.
+        var attendees = Assert.Single(buttons, b => b.CustomId == AttendeesButtonId.Create(ev.Id));
+        Assert.False(attendees.IsDisabled);
+        Assert.Equal("Who's going?", attendees.Label);
+    }
+
+    [Fact]
+    public void Attendee_list_mentions_members_and_names_departed_members_in_plain_text()
+    {
+        var text = EventEmbedBuilder.BuildAttendeeList("**Header**",
+        [
+            new Attendee(1, RsvpStatus.Going, "Ash", HasLeft: false),
+            new Attendee(2, RsvpStatus.Going, "Brock_*", HasLeft: true),
+            new Attendee(3, RsvpStatus.Interested, null, HasLeft: false),
+        ]);
+
+        Assert.StartsWith("**Header**", text);
+        Assert.Contains("✅ **Going (2)**", text);
+        Assert.Contains("<@1> · Brock\\_\\*", text);
+        Assert.Contains("👀 **Interested (1)**\n<@3>", text.ReplaceLineEndings("\n"));
+        Assert.True(text.IndexOf("Going", StringComparison.Ordinal) < text.IndexOf("Interested", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Attendee_list_with_nobody_says_so()
+    {
+        var text = EventEmbedBuilder.BuildAttendeeList("**Header**", []);
+
+        Assert.Contains("Nobody has marked themselves Going or Interested yet.", text);
+        Assert.DoesNotContain("Going (", text);
+    }
+
+    [Fact]
+    public void Long_attendee_list_fits_in_a_discord_message()
+    {
+        var attendees = Enumerable.Range(1, 200)
+            .Select(i => new Attendee(100_000_000_000_000_000UL + (ulong)i, i % 2 == 0 ? RsvpStatus.Going : RsvpStatus.Interested, $"Player {i}", false))
+            .ToList();
+
+        var text = EventEmbedBuilder.BuildAttendeeList("**Header**", attendees);
+
+        Assert.True(text.Length <= 2000, $"Length {text.Length}");
+        Assert.Contains("more.", text);
+        Assert.Contains("✅ **Going (100)**", text);
+        Assert.Contains("👀 **Interested (100)**", text);
+    }
+
+    [Fact]
+    public void Autocomplete_label_uses_venue_local_date()
+    {
+        // 23:00 UTC on Oct 9 is 4 PM on Friday Oct 9 in Texas.
+        var ev = Event();
+        ev.TimeZoneId = "America/Chicago";
+        Assert.Equal("Fri Oct 9 · WIRTH COLLECTING League Cup", EventEmbedBuilder.AutocompleteLabel(ev));
+
+        // 03:00 UTC on Oct 10 is still Friday Oct 9 in Texas.
+        ev.StartDateTime = new DateTime(2026, 10, 10, 3, 0, 0, DateTimeKind.Utc);
+        Assert.StartsWith("Fri Oct 9 ·", EventEmbedBuilder.AutocompleteLabel(ev));
+
+        var removed = Event(EventStatus.Removed);
+        Assert.EndsWith("(possibly cancelled)", EventEmbedBuilder.AutocompleteLabel(removed));
     }
 }

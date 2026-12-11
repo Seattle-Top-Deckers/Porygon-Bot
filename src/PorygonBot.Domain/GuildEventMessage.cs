@@ -14,4 +14,10 @@ public class GuildEventMessage
 
     public DateTime CreatedAt { get; set; }
     public DateTime LastUpdatedAt { get; set; }
+
+    /// <summary>
+    /// The post layout version this message was last rendered with. Posts below the current version are
+    /// re-rendered on the next sync, so existing posts pick up layout changes such as new buttons.
+    /// </summary>
+    public int LayoutVersion { get; set; }
 }

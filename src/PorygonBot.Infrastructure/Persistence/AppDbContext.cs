@@ -12,6 +12,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<GuildEventMessage> GuildEventMessages => Set<GuildEventMessage>();
     public DbSet<EventRsvp> EventRsvps => Set<EventRsvp>();
     public DbSet<DatasetSyncState> DatasetSyncStates => Set<DatasetSyncState>();
+    public DbSet<GuildMember> GuildMembers => Set<GuildMember>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -87,6 +88,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Source).HasMaxLength(32);
             e.Property(x => x.DatasetKey).HasMaxLength(128);
             e.Property(x => x.LastFailureReason).HasMaxLength(DatasetSyncState.MaxReasonLength);
+        });
+
+        modelBuilder.Entity<GuildMember>(e =>
+        {
+            e.ToTable("GuildMembers");
+            e.HasKey(x => new { x.GuildId, x.DiscordUserId });
+            e.Property(x => x.DisplayName).HasMaxLength(GuildMember.MaxDisplayNameLength);
         });
     }
 
