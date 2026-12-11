@@ -188,6 +188,10 @@ For JSON logs set `Logging__Console__FormatterName=json`.
 
 ## Run with Docker
 
+Full host setup (including an Azure example) is in [docs/setup.md](docs/setup.md); updates, backups and
+troubleshooting are in [docs/operations.md](docs/operations.md); every database table is described in
+[docs/db-schemas.md](docs/db-schemas.md).
+
 ```sh
 cp .env.example .env      # then set DISCORD_TOKEN
 docker compose up -d --build
