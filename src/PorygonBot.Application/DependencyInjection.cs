@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using PorygonBot.Application.Caching;
 using PorygonBot.Application.Guilds;
+using PorygonBot.Application.Members;
 using PorygonBot.Application.Queries;
 using PorygonBot.Application.Rsvps;
 using PorygonBot.Application.Sync;
@@ -30,6 +31,7 @@ public static class DependencyInjection
 
         services.AddScoped<EventSyncService>();
         services.AddScoped<RsvpService>();
+        services.AddScoped<GuildMemberService>();
         services.AddScoped<EventQueryService>();
         services.AddScoped<NearbyEventSearchService>();
         services.AddScoped<GuildConfigurationService>();

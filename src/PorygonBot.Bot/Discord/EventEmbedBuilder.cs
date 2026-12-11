@@ -12,6 +12,15 @@ public static class EventEmbedBuilder
 {
     public const string SourceDisclaimer = "Event data from PokéData. Verify details with the tournament organizer.";
 
+    /// <summary>
+    /// Version of the post layout from <see cref="BuildEmbed"/> and <see cref="BuildComponents"/>. Bump it whenever
+    /// either changes so the next sync re-renders existing posts. 1: added the "Who's going?" button.
+    /// </summary>
+    public const int LayoutVersion = 1;
+
+    /// <summary>Discord's limit for plain message content.</summary>
+    private const int MaxContentLength = 2000;
+
     private static readonly Color CupColor = new(0xD8, 0x1B, 0x60);
     private static readonly Color ChallengeColor = new(0x1E, 0x88, 0xE5);
     private static readonly Color OtherColor = new(0x98, 0xA1, 0xBC);
@@ -74,7 +83,96 @@ public static class EventEmbedBuilder
             .WithButton("Interested", RsvpButtonId.Create(ev.Id, RsvpStatus.Interested), ButtonStyle.Secondary, new Emoji("👀"), disabled: disabled)
             .WithButton("Going", RsvpButtonId.Create(ev.Id, RsvpStatus.Going), ButtonStyle.Success, new Emoji("✅"), disabled: disabled)
             .WithButton("Not Going", RsvpButtonId.Create(ev.Id, RsvpStatus.NotGoing), ButtonStyle.Danger, new Emoji("❌"), disabled: disabled)
+            // Viewing attendees is always allowed, even when RSVPs are closed or the event may be cancelled.
+            .WithButton("Who's going?", AttendeesButtonId.Create(ev.Id), ButtonStyle.Primary, new Emoji("👥"))
             .Build();
+    }
+
+    /// <summary>
+    /// Renders the attendee list as message content: Going, then Interested. Current members are mentions, so viewers
+    /// see current nicknames; send with <see cref="AllowedMentions.None"/> so nobody is pinged. Members who left the
+    /// server show their last known nickname as plain text.
+    /// </summary>
+    public static string BuildAttendeeList(string header, IReadOnlyList<Attendee> attendees)
+    {
+        var text = new StringBuilder(header).AppendLine();
+
+        if (attendees.Count == 0)
+        {
+            text.AppendLine();
+            text.Append("Nobody has marked themselves Going or Interested yet.");
+            return text.ToString();
+        }
+
+        var going = attendees.Where(a => a.Status == RsvpStatus.Going).ToList();
+        var interested = attendees.Where(a => a.Status == RsvpStatus.Interested).ToList();
+
+        // Reserve room for every section heading and a possible "…and N more" line.
+        var budget = MaxContentLength - text.Length - 120;
+        var hidden = 0;
+        foreach (var (emoji, label, group) in new[] { ("✅", "Going", going), ("👀", "Interested", interested) })
+        {
+            if (group.Count == 0) continue;
+
+            text.AppendLine();
+            text.AppendLine($"{emoji} **{label} ({group.Count})**");
+
+            var names = new List<string>();
+            var used = 0;
+            foreach (var attendee in group)
+            {
+                var name = AttendeeName(attendee);
+                var cost = name.Length + 3;
+                if (used + cost > budget)
+                {
+                    hidden++;
+                    continue;
+                }
+
+                names.Add(name);
+                used += cost;
+            }
+
+            budget -= used;
+            if (names.Count > 0) text.AppendLine(string.Join(" · ", names));
+        }
+
+        if (hidden > 0)
+        {
+            text.AppendLine();
+            text.AppendLine($"…and {hidden} more.");
+        }
+
+        return text.ToString().TrimEnd();
+    }
+
+    private static string AttendeeName(Attendee attendee) =>
+        attendee is { HasLeft: true, DisplayName: not null }
+            ? Escape(attendee.DisplayName)
+            : MentionUtils.MentionUser(attendee.UserId);
+
+    /// <summary>
+    /// One-line autocomplete label in the venue's local date, e.g. "Sat Jan 10 · Over the Brick League Cup".
+    /// </summary>
+    public static string AutocompleteLabel(PokemonEvent ev)
+    {
+        var local = LocalStart(ev);
+        var label = $"{local.ToString("ddd MMM d", CultureInfo.InvariantCulture)} · {ShortName(ev)}";
+        if (ev.Status == EventStatus.Removed) label += " (possibly cancelled)";
+        return Truncate(label, 100);
+    }
+
+    /// <summary>
+    /// Start time in the venue's time zone. Events without a time zone already store venue wall-clock time.
+    /// </summary>
+    private static DateTime LocalStart(PokemonEvent ev)
+    {
+        if (ev.TimeZoneId is not null && TimeZoneInfo.TryFindSystemTimeZoneById(ev.TimeZoneId, out var zone))
+        {
+            return TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(ev.StartDateTime, DateTimeKind.Utc), zone);
+        }
+
+        return ev.StartDateTime;
     }
 
     /// <summary>Renders a live nearby search. Always shows the resolved place so users can spot a wrong match.</summary>

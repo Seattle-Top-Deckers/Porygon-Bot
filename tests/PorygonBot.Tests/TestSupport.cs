@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using PorygonBot.Application.Caching;
+using PorygonBot.Application.Members;
 using PorygonBot.Application.Providers;
 using PorygonBot.Application.Publishing;
 using PorygonBot.Application.Rsvps;
@@ -115,6 +116,8 @@ public sealed class FakeEventProvider : IEventProvider
 public sealed class FakePublisher : IEventMessagePublisher
 {
     private ulong _nextMessageId = 1000;
+
+    public int LayoutVersion { get; set; } = 1;
 
     public List<(ulong GuildId, ulong ChannelId, Guid EventId, ulong MessageId)> Posts { get; } = [];
     public List<(ulong MessageId, Guid EventId, EventStatus Status, RsvpSummary Rsvps)> Updates { get; } = [];
@@ -256,13 +259,31 @@ public sealed class TestHarness : IDisposable
         return await db.Events.SingleAsync(e => e.SourceEventId == sourceEventId);
     }
 
-    public async Task<RsvpResult> RsvpAsync(ulong userId, Guid eventId, RsvpStatus status, ulong? messageId = null, ulong guildId = GuildId)
+    public async Task<RsvpResult> RsvpAsync(
+        ulong userId, Guid eventId, RsvpStatus status, ulong? messageId = null, ulong guildId = GuildId, string? displayName = null)
     {
         await using var db = Database.CreateContext();
         messageId ??= (await db.GuildEventMessages.SingleAsync(m => m.EventId == eventId && m.GuildId == guildId)).MessageId;
         var rsvps = new RsvpService(db, Clock, NullLogger<RsvpService>.Instance);
-        return await rsvps.SetRsvpAsync(guildId, messageId.Value, userId, eventId, status);
+        return await rsvps.SetRsvpAsync(guildId, messageId.Value, userId, eventId, status, displayName);
     }
+
+    public async Task<IReadOnlyList<Attendee>> GetAttendeesAsync(Guid eventId, ulong guildId = GuildId)
+    {
+        await using var db = Database.CreateContext();
+        return await new RsvpService(db, Clock, NullLogger<RsvpService>.Instance).GetAttendeesAsync(eventId, guildId);
+    }
+
+    /// <summary>Runs <paramref name="action"/> with a member service on a fresh context.</summary>
+    public async Task<T> WithMembersAsync<T>(Func<GuildMemberService, Task<T>> action)
+    {
+        await using var db = Database.CreateContext();
+        var rsvps = new RsvpService(db, Clock, NullLogger<RsvpService>.Instance);
+        return await action(new GuildMemberService(db, rsvps, Publisher, Clock, NullLogger<GuildMemberService>.Instance));
+    }
+
+    public Task WithMembersAsync(Func<GuildMemberService, Task> action) =>
+        WithMembersAsync(async m => { await action(m); return true; });
 
     public PokemonEvent SourceEvent(
         string id,

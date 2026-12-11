@@ -71,7 +71,10 @@ Do this once per bot. Use a separate bot (and token) for local testing so you ne
 2. On **General Information**, copy the **Application ID**.
 3. On the **Bot** tab, click **Reset Token** and copy the token. You will put it in `.env` later. Treat it like a
    password; anyone with it can control the bot.
-4. Leave all **Privileged Gateway Intents** off. The bot uses only the `Guilds` intent.
+4. Under **Privileged Gateway Intents**, turn on **Server Members Intent** and save. Leave the others off. The bot
+   uses the `Guilds` and `GuildMembers` intents: the members intent keeps attendee names current and tells the
+   bot when someone leaves the server. If it is off, Discord refuses the connection and the bot stays offline.
+   Bots in fewer than 100 servers can turn it on without Discord's review.
 5. Invite the bot to your server. Replace `APP_ID` with the Application ID and open this URL:
 
    ```
@@ -167,6 +170,7 @@ Check it worked:
 - `/eventbot status` shows the saved configuration.
 - `/eventbot diagnostics` shows the PokéData cache for your area: health, last refresh and how many events match.
 - `/events upcoming` lists what has been posted.
+- **Who's going?** under a post, or `/events details`, lists who is Going and Interested.
 - `/events near location:Seattle, WA` runs a live search (limited to one per user every 30 seconds).
 
 ## Testing in a separate server

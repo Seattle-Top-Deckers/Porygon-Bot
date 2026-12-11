@@ -17,7 +17,8 @@ If this document and the model ever disagree, `AppDbContextModelSnapshot.cs` is 
 | [`DatasetSyncStates`](#datasetsyncstates) | Upstream dataset, e.g. `country:US` | `EventCacheRefreshWorker` |
 | [`GuildConfigurations`](#guildconfigurations) | Discord server | `/eventbot configure`, `EventSyncWorker` (`LastSyncedAt`) |
 | [`GuildEventMessages`](#guildeventmessages) | Event posted in a server | `EventSyncWorker` |
-| [`EventRsvps`](#eventrsvps) | User's RSVP to an event in a server | RSVP buttons |
+| [`EventRsvps`](#eventrsvps) | User's RSVP to an event in a server | RSVP buttons; removed for upcoming events when the member leaves |
+| [`GuildMembers`](#guildmembers) | Member who has RSVPed in a server | RSVP buttons, Discord member events, member catch-up on connect |
 | `__EFMigrationsHistory` | Applied migration | EF Core |
 
 ```text
@@ -25,10 +26,11 @@ Events ─┬─< GuildEventMessages     (EventId, cascade delete)
         └─< EventRsvps             (EventId, cascade delete)
 
 GuildConfigurations                (keyed by GuildId; no foreign keys)
+GuildMembers                       (keyed by GuildId + DiscordUserId; no foreign keys)
 DatasetSyncStates                  (keyed by Source + DatasetKey; no foreign keys)
 ```
 
-`GuildId` in `GuildEventMessages` and `EventRsvps` is the same Discord server ID as `GuildConfigurations.GuildId`,
+`GuildId` in `GuildEventMessages`, `EventRsvps` and `GuildMembers` is the same Discord server ID as `GuildConfigurations.GuildId`,
 but there is no foreign key between them.
 
 ## Storage conventions
@@ -144,6 +146,7 @@ twice, and how it finds a post to edit when the event changes.
 | `MessageId` | INTEGER | no | Discord message ID |
 | `CreatedAt` | TEXT (UTC) | no | When the message was posted |
 | `LastUpdatedAt` | TEXT (UTC) | no | When the message was last rendered. If `Events.LastModifiedAt` is later, the post is edited. |
+| `LayoutVersion` | INTEGER | no | Post layout version (`EventEmbedBuilder.LayoutVersion`) the message was last rendered with. Posts below the current version are edited on the next sync. `0` for posts made before this column existed; `1` added the "Who's going?" button. |
 
 Indexes:
 
@@ -172,6 +175,24 @@ Indexes:
 - `(GuildId, DiscordUserId)`: `/events mine`
 - `(EventId)`
 
+When a member leaves the server, their RSVPs to events that have not started yet are deleted. RSVPs to past
+events are kept.
+
+## GuildMembers
+
+The last known server nickname of each member who has RSVPed in a server. Used to sort attendee lists and to name
+members who have left. Only members with an RSVP are stored, not the whole server.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `GuildId` | INTEGER | no | Primary key, part 1. Discord server ID. |
+| `DiscordUserId` | INTEGER | no | Primary key, part 2. Discord user ID; matches `EventRsvps.DiscordUserId`. |
+| `DisplayName` | TEXT(64) | no | Server nickname, else global display name, else username. Refreshed on every RSVP click, nickname change, and member catch-up when the bot connects. `Former member` if the member left before a name was stored. |
+| `UpdatedAt` | TEXT (UTC) | no | Last time the name or `LeftAt` changed |
+| `LeftAt` | TEXT (UTC) | yes | When the member was seen leaving the server. Cleared if they rejoin. While set, attendee lists show `DisplayName` as plain text instead of a mention. |
+
+Primary key: `(GuildId, DiscordUserId)`. No other indexes.
+
 ## __EFMigrationsHistory
 
 Created by EF Core. One row per applied migration (`MigrationId`, `ProductVersion`). Current migrations:
@@ -180,6 +201,7 @@ Created by EF Core. One row per applied migration (`MigrationId`, `ProductVersio
 |---|---|
 | `20261006175819_InitialCreate` | Created `Events`, `GuildConfigurations`, `GuildEventMessages`, `EventRsvps` |
 | `20261007162317_SharedEventCache` | Added `DatasetSyncStates`, `Events.MissingCount`, `Events.MissingSince`, `GuildConfigurations.LastSyncedAt` and the `(Country, StartDateTime)` index |
+| `20261211213956_AttendeeLists` | Added `GuildMembers` and `GuildEventMessages.LayoutVersion` |
 
 Do not edit this table by hand.
 

@@ -14,6 +14,7 @@ public interface IApplicationDbContext
     DbSet<GuildEventMessage> GuildEventMessages { get; }
     DbSet<EventRsvp> EventRsvps { get; }
     DbSet<DatasetSyncState> DatasetSyncStates { get; }
+    DbSet<GuildMember> GuildMembers { get; }
 
     ChangeTracker ChangeTracker { get; }
 

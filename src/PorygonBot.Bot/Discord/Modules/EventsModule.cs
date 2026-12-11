@@ -3,13 +3,15 @@ using Discord;
 using Discord.Interactions;
 using PorygonBot.Application.Providers;
 using PorygonBot.Application.Queries;
+using PorygonBot.Application.Rsvps;
 using PorygonBot.Domain;
 
 namespace PorygonBot.Bot.Discord.Modules;
 
 [Group("events", "Pokémon events in this server")]
 [CommandContextType(InteractionContextType.Guild)]
-public sealed class EventsModule(EventQueryService queries, NearbyEventSearchService nearby, UserCooldown cooldown)
+public sealed class EventsModule(
+    EventQueryService queries, NearbyEventSearchService nearby, RsvpService rsvps, UserCooldown cooldown)
     : InteractionModuleBase<SocketInteractionContext>
 {
     private const int ListLimit = 15;
@@ -39,6 +41,32 @@ public sealed class EventsModule(EventQueryService queries, NearbyEventSearchSer
         }
 
         await RespondAsync(embed: BuildList("Your events", events), ephemeral: true);
+    }
+
+    [SlashCommand("details", "Show an event's details and who's going")]
+    public async Task DetailsAsync(
+        [Summary("event", "Start typing to pick an event")][Autocomplete(typeof(EventAutocompleteHandler))] string eventId,
+        [Summary(EventAutocompleteHandler.WhenOption, "Pick from upcoming or past events (default upcoming)")] EventTimeframe when = EventTimeframe.Upcoming)
+    {
+        // The value comes from autocomplete, but users can also type free text: validate it.
+        var listing = Guid.TryParseExact(eventId, "N", out var id)
+            ? await queries.GetPostedAsync(Context.Guild.Id, id)
+            : null;
+        if (listing is null)
+        {
+            await RespondAsync("Pick an event from the list that appears as you type.", ephemeral: true);
+            return;
+        }
+
+        var summary = await rsvps.GetSummaryAsync(id, Context.Guild.Id);
+        var attendees = await rsvps.GetAttendeesAsync(id, Context.Guild.Id);
+        var header = $"**Who's going** · [View post]({EventEmbedBuilder.MessageLink(listing.Message)})";
+
+        await RespondAsync(
+            EventEmbedBuilder.BuildAttendeeList(header, attendees),
+            embed: EventEmbedBuilder.BuildEmbed(listing.Event, summary),
+            ephemeral: true,
+            allowedMentions: AllowedMentions.None);
     }
 
     [SlashCommand("near", "Search PokéData live for League Challenges and Cups near a place")]

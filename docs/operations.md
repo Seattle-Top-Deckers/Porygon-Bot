@@ -39,7 +39,12 @@ docker compose logs --tail 50
 ```
 
 The container applies database migrations on start. Migrations only add tables and columns, so existing data is
-kept. Look for `Database ready at /data/porygonbot.db` and `Discord connected as ...` in the logs.
+kept.
+
+**Before updating to a version with attendee lists** (the "Who's going?" button), turn on **Server Members
+Intent** for the bot in the Developer Portal (Bot tab → Privileged Gateway Intents). Without it the bot cannot
+connect. After the update, the first sync edits every existing event post once to add the new button, and the
+bot logs one `Member catch-up for guild ...` line per server each time it connects. Look for `Database ready at /data/porygonbot.db` and `Discord connected as ...` in the logs.
 
 To run the test suite on the host before deploying, without touching the running bot:
 
@@ -216,6 +221,7 @@ az network nsg rule update -g porygon-bot-rg --nsg-name porygon-bot-vmNSG -n All
 | Commands work but no events are posted | Not configured or disabled, bot cannot post in the channel, or area too small | `/eventbot status`, `/eventbot diagnostics`; check channel permissions (View Channel, Send Messages, Embed Links); widen `radius` or `lookahead_days` |
 | Diagnostics show `Retrying`, or logs show HTTP 429 | PokéData is down or rate limiting | Nothing. The bot backs off (15 min up to 2 h, longer if PokéData asks) and keeps serving cached events. |
 | Diagnostics show `Stale` | Several refreshes failed in a row | Check the warnings in the logs for the HTTP status. Cached events are still posted. |
+| Bot never comes online after updating; logs show the gateway closing with code `4014` (disallowed intents) | **Server Members Intent** is off in the Developer Portal | Turn it on (Bot tab → Privileged Gateway Intents), then `docker compose restart` |
 | Every event was posted again | The bot started with an empty database (new volume or wrong `DATABASE_PATH`) | Check `docker volume ls` and `.env`; see [Migrating a host from LeagueScout](#migrating-a-host-from-leaguescout) |
 | `/events near` says to wait | Per-user limit of one search every 30 seconds | Wait and retry |
 | Disk filling up | Old images and build cache | `docker system df`, then `docker image prune -f` and `docker builder prune -f` |
