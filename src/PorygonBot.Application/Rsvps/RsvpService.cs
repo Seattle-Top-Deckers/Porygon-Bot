@@ -85,6 +85,7 @@ public class RsvpService(IApplicationDbContext db, TimeProvider clock, ILogger<R
         return new RsvpResult(true, null, pokemonEvent, message, summary);
     }
 
+    /// <summary>Counts per status, and the Going and Interested members shown by name on the post.</summary>
     public async Task<RsvpSummary> GetSummaryAsync(Guid eventId, ulong guildId, CancellationToken cancellationToken = default)
     {
         var counts = await db.EventRsvps
@@ -95,7 +96,10 @@ public class RsvpService(IApplicationDbContext db, TimeProvider clock, ILogger<R
 
         int CountOf(RsvpStatus s) => counts.SingleOrDefault(c => c.Status == s)?.Count ?? 0;
 
-        return new RsvpSummary(CountOf(RsvpStatus.Interested), CountOf(RsvpStatus.Going), CountOf(RsvpStatus.NotGoing));
+        return new RsvpSummary(CountOf(RsvpStatus.Interested), CountOf(RsvpStatus.Going), CountOf(RsvpStatus.NotGoing))
+        {
+            Attendees = await GetAttendeesAsync(eventId, guildId, cancellationToken),
+        };
     }
 
     /// <summary>

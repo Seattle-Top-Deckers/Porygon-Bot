@@ -51,15 +51,19 @@ Four background loops move events through the lifecycle. Only the first one cont
 - Each matching event is posted once per server, in that server's event channel, and recorded in
   `GuildEventMessages`. That row is what stops the bot posting the event twice.
 - The post shows the date (as a Discord timestamp, so each member sees their own time zone), the venue, the
-  Interested and Going counts, and a link to the event page. It has four buttons: 👀 Interested, ✅ Going,
-  ❌ Not Going and 👥 Who's going?.
+  Going and Interested counts with names, and a link to the event page. It has four buttons: 👀 Interested,
+  ✅ Going, ❌ Not Going and 👥 Who's going?.
 
 ## 3. While the event is upcoming
 
 - **RSVPs.** Each member has one RSVP per event. Clicking another button changes it, and Not Going is how someone
-  takes themselves off the lists. The counts on the post update straight away.
+  takes themselves off the lists. The counts and names on the post update straight away.
+- **Names on the post.** Each status line lists up to 8 names, e.g. `✅ 3 Going: @Ash · @Brock · @Misty`. Past
+  8 it adds `+N more`; "Who's going?" shows everyone. Names use the same order and mentions as "Who's going?" and
+  never ping anyone.
 - **Who's going.** The "Who's going?" button and `/events details` show Going, then Interested, alphabetically by
-  server nickname, visible only to the person who asked. Names are mentions that never ping anyone.
+  server nickname, visible only to the person who asked. Names are mentions that never ping anyone. The
+  `/events details` card shows only counts, since the full list is right below it.
 - **Your events.** `/events upcoming` and `/events mine` list events that haven't started yet.
 - **Changes.** When a refresh shows a change to the date, time, event type, venue, address, city, region or event
   page link, the next full sync edits the post. Other changes, such as the event name, are saved without an edit.
@@ -68,7 +72,7 @@ Four background loops move events through the lifecycle. Only the first one cont
   is added, and the RSVP buttons are greyed out. "Who's going?" keeps working. If the event shows up again, it
   reverts to normal on the next full sync.
 - **Members who leave.** Their RSVPs to events that haven't started are deleted, and the affected posts' counts
-  are updated.
+  and names are updated.
 
 ## 4. The event starts
 

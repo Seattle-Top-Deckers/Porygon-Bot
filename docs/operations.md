@@ -52,6 +52,10 @@ every 5 minutes greys out RSVP buttons soon after RSVPs close; see [events-lifec
 `Discord event message deleted after the event` lines. No new Discord permissions are needed: the bot only deletes
 its own posts. Look for `Database ready at /data/porygonbot.db` and `Discord connected as ...` in the logs.
 
+**After updating to a version with names on posts**, the first sync edits every event post still up once to add
+the Going and Interested names. Expect a burst of `Discord event message updated` lines. No new permissions are
+needed.
+
 To run the test suite on the host before deploying, without touching the running bot:
 
 ```sh

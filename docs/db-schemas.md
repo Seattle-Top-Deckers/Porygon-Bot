@@ -147,7 +147,7 @@ twice, and how it finds a post to edit when the event changes.
 | `MessageId` | INTEGER | no | Discord message ID |
 | `CreatedAt` | TEXT (UTC) | no | When the message was posted |
 | `LastUpdatedAt` | TEXT (UTC) | no | When the message was last rendered. If `Events.LastModifiedAt` is later, the post is edited. |
-| `LayoutVersion` | INTEGER | no | Post layout version (`EventEmbedBuilder.LayoutVersion`) the message was last rendered with. Posts below the current version are edited on the next sync. `0` for posts made before this column existed; `1` added the "Who's going?" button; `2` removed the PokéData link. |
+| `LayoutVersion` | INTEGER | no | Post layout version (`EventEmbedBuilder.LayoutVersion`) the message was last rendered with. Posts below the current version are edited on the next sync. `0` for posts made before this column existed; `1` added the "Who's going?" button; `2` removed the PokéData link; `3` added Going and Interested names to the post. |
 | `DeletedAt` | TEXT (UTC) | yes | When the bot deleted the post after the event day, or found it already deleted. Deleted posts are never edited again. |
 | `DeleteAttempts` | INTEGER | no | Failed attempts to delete the post. The bot stops trying after 5 (`EventSyncService.MaxDeleteAttempts`). |
 

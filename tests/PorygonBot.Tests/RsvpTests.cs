@@ -27,7 +27,7 @@ public class RsvpTests : IDisposable
         var result = await _h.RsvpAsync(userId: 1, eventId, RsvpStatus.Going);
 
         Assert.True(result.Succeeded);
-        Assert.Equal(new(0, 1, 0), result.Summary);
+        Assert.Equal(new(0, 1, 0), result.Summary! with { Attendees = [] });
 
         await using var db = _h.Database.CreateContext();
         var rsvp = await db.EventRsvps.SingleAsync();
@@ -55,11 +55,13 @@ public class RsvpTests : IDisposable
     {
         var eventId = await PostEventAsync();
 
-        await _h.RsvpAsync(userId: 1, eventId, RsvpStatus.Going);
-        await _h.RsvpAsync(userId: 2, eventId, RsvpStatus.Interested);
-        var result = await _h.RsvpAsync(userId: 3, eventId, RsvpStatus.Going);
+        await _h.RsvpAsync(userId: 1, eventId, RsvpStatus.Going, displayName: "Misty");
+        await _h.RsvpAsync(userId: 2, eventId, RsvpStatus.Interested, displayName: "Brock");
+        var result = await _h.RsvpAsync(userId: 3, eventId, RsvpStatus.Going, displayName: "Ash");
 
-        Assert.Equal(new(1, 2, 0), result.Summary);
+        Assert.Equal(new(1, 2, 0), result.Summary! with { Attendees = [] });
+        // The summary carries the names for the post: Going first, then Interested, by nickname.
+        Assert.Equal([3UL, 1UL, 2UL], result.Summary.Attendees.Select(a => a.UserId));
 
         await using var db = _h.Database.CreateContext();
         Assert.Equal(3, await db.EventRsvps.CountAsync());
@@ -109,6 +111,7 @@ public class RsvpTests : IDisposable
         await _h.SyncAsync();
 
         var update = Assert.Single(_h.Publisher.Updates);
-        Assert.Equal(new(0, 1, 0), update.Rsvps);
+        Assert.Equal(new(0, 1, 0), update.Rsvps with { Attendees = [] });
+        Assert.Equal([1UL], update.Rsvps.Attendees.Select(a => a.UserId));
     }
 }

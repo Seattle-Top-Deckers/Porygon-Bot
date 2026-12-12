@@ -18,7 +18,8 @@ PokéData events.php ──► EventCacheRefreshWorker ──► shared event ca
 - Posts each new event once. Repeated polling never duplicates posts.
 - Edits the existing post when the date, time, venue, location, type or link changes.
 - Marks posts "Possibly cancelled" when an upcoming event is missing from 2 successful PokéData refreshes in a row. Reverts if it returns.
-- One RSVP per user per event. Clicking another button changes it. Counts update on the post.
+- One RSVP per user per event. Clicking another button changes it. Counts update on the post, which also names up
+  to 8 people per status (Going, Interested) and sums up the rest as "+N more".
 - RSVPs close 1 hour after the event starts, or 12 hours after when the venue's time zone is unknown (the event
   has no coordinates). A check every 5 minutes greys out the RSVP buttons, and so does a late click; "Who's going?"
   keeps working.

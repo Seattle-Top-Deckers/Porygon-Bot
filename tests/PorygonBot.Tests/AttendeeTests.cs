@@ -101,7 +101,8 @@ public class AttendeeTests : IDisposable
 
         var update = Assert.Single(_h.Publisher.Updates);
         Assert.Equal(upcoming, update.EventId);
-        Assert.Equal(new(1, 0, 0), update.Rsvps);
+        Assert.Equal(new(1, 0, 0), update.Rsvps with { Attendees = [] });
+        Assert.Equal([2UL], update.Rsvps.Attendees.Select(a => a.UserId)); // the post names only who is left
     }
 
     [Fact]
@@ -148,7 +149,9 @@ public class AttendeeTests : IDisposable
         Assert.Equal(GuildMemberService.FormerMemberName, (await GetMemberAsync(4))!.DisplayName);
         Assert.Null(await GetMemberAsync(99));
         Assert.Equal([2UL, 1UL], (await _h.GetAttendeesAsync(eventId)).Select(a => a.UserId));
-        Assert.Equal(new(0, 2, 0), Assert.Single(_h.Publisher.Updates).Rsvps);
+        var rerendered = Assert.Single(_h.Publisher.Updates).Rsvps;
+        Assert.Equal(new(0, 2, 0), rerendered with { Attendees = [] });
+        Assert.Equal([2UL, 1UL], rerendered.Attendees.Select(a => a.UserId));
 
         // Running it again changes nothing.
         _h.Publisher.Updates.Clear();

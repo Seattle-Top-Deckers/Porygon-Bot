@@ -121,6 +121,53 @@ public class DiscordRenderingTests
     }
 
     [Fact]
+    public void Embed_names_going_then_interested_with_departed_members_in_plain_text()
+    {
+        var summary = new RsvpSummary(1, 2, 0)
+        {
+            Attendees =
+            [
+                new Attendee(1, RsvpStatus.Going, "Ash", HasLeft: false),
+                new Attendee(2, RsvpStatus.Going, "Brock_*", HasLeft: true),
+                new Attendee(3, RsvpStatus.Interested, "Misty", HasLeft: false),
+            ],
+        };
+
+        var description = EventEmbedBuilder.BuildEmbed(Event(), summary).Description;
+
+        Assert.Contains("✅ 2 Going: <@1> · Brock\\_\\*", description);
+        Assert.Contains("👀 1 Interested: <@3>", description);
+        Assert.DoesNotContain("more", description);
+        Assert.True(description.IndexOf("Going", StringComparison.Ordinal) < description.IndexOf("Interested", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Embed_caps_names_per_status_and_counts_the_rest()
+    {
+        var attendees = Enumerable.Range(1, 11).Select(i => new Attendee((ulong)i, RsvpStatus.Interested, $"P{i:00}", false))
+            .Append(new Attendee(99, RsvpStatus.Going, "Ash", false))
+            .ToList();
+
+        var description = EventEmbedBuilder.BuildEmbed(Event(), new RsvpSummary(11, 1, 0) { Attendees = attendees }).Description;
+
+        var interested = description.ReplaceLineEndings("\n").Split('\n').Single(l => l.StartsWith("👀"));
+        Assert.Equal(EventEmbedBuilder.MaxInlineNames, interested.Split(" · ").Length);
+        Assert.Contains("<@8>", interested);
+        Assert.DoesNotContain("<@9>", interested);
+        Assert.EndsWith(" +3 more", interested);
+        Assert.Contains("✅ 1 Going: <@99>", description);
+    }
+
+    [Fact]
+    public void Embed_without_rsvps_shows_plain_counts()
+    {
+        var description = EventEmbedBuilder.BuildEmbed(Event(), RsvpSummary.Empty).Description;
+
+        Assert.Contains("✅ 0 Going\n", description.ReplaceLineEndings("\n"));
+        Assert.Contains("👀 0 Interested\n", description.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
     public void Attendee_list_with_nobody_says_so()
     {
         var text = EventEmbedBuilder.BuildAttendeeList("**Header**", []);
