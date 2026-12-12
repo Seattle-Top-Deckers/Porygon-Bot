@@ -15,9 +15,12 @@ public static class EventEmbedBuilder
     /// <summary>
     /// Version of the post layout from <see cref="BuildEmbed"/> and <see cref="BuildComponents"/>. Bump it whenever
     /// either changes so the next sync re-renders existing posts. 1: added the "Who's going?" button.
-    /// 2: removed the PokéData link.
+    /// 2: removed the PokéData link. 3: Going and Interested names on the post.
     /// </summary>
-    public const int LayoutVersion = 2;
+    public const int LayoutVersion = 3;
+
+    /// <summary>Most names shown per status on the post; the rest are summed up as "+N more".</summary>
+    public const int MaxInlineNames = 8;
 
     /// <summary>Discord's limit for plain message content.</summary>
     private const int MaxContentLength = 2000;
@@ -53,8 +56,8 @@ public static class EventEmbedBuilder
 
         description.AppendLine($"🏆 Pokémon {GameLabel(ev.Game)} {typeLabel}");
         description.AppendLine();
-        description.AppendLine($"👀 {rsvps.Interested} Interested");
-        description.AppendLine($"✅ {rsvps.Going} Going");
+        description.AppendLine(InlineAttendees("✅", rsvps.Going, "Going", rsvps.Attendees, RsvpStatus.Going));
+        description.AppendLine(InlineAttendees("👀", rsvps.Interested, "Interested", rsvps.Attendees, RsvpStatus.Interested));
 
         if (ev.RegistrationUrl is not null)
         {
@@ -71,6 +74,24 @@ public static class EventEmbedBuilder
         if (ev.RegistrationUrl is not null) embed.WithUrl(ev.RegistrationUrl);
 
         return embed.Build();
+    }
+
+    /// <summary>
+    /// One status line for the post, e.g. "✅ 3 Going: @Ash · @Brock · @Misty". Shows at most
+    /// <see cref="MaxInlineNames"/> names, then "+N more". Mentions in embeds never ping anyone.
+    /// </summary>
+    private static string InlineAttendees(
+        string emoji, int count, string label, IReadOnlyList<Attendee> attendees, RsvpStatus status)
+    {
+        var line = $"{emoji} {count} {label}";
+        var group = attendees.Where(a => a.Status == status).ToList();
+        if (group.Count == 0) return line;
+
+        line += ": " + string.Join(" · ", group.Take(MaxInlineNames).Select(AttendeeName));
+
+        // The count can include members whose names were not loaded; "more" covers everyone not named.
+        var more = Math.Max(count, group.Count) - Math.Min(group.Count, MaxInlineNames);
+        return more > 0 ? $"{line} +{more} more" : line;
     }
 
     /// <summary>
