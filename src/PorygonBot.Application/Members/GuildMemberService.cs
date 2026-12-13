@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using PorygonBot.Application.Caching;
 using PorygonBot.Application.Persistence;
 using PorygonBot.Application.Publishing;
 using PorygonBot.Application.Rsvps;
@@ -15,6 +16,7 @@ public class GuildMemberService(
     IApplicationDbContext db,
     RsvpService rsvps,
     IEventMessagePublisher publisher,
+    IKeyedLock locks,
     TimeProvider clock,
     ILogger<GuildMemberService> logger)
 {
@@ -171,6 +173,13 @@ public class GuildMemberService(
 
         foreach (var message in messages)
         {
+            using var postLock = await locks.AcquireEventPostsAsync(guildId, cancellationToken);
+
+            // A reorder may have moved the event to another post since the rows were loaded.
+            var currentMessageId = await db.GetCurrentMessageIdAsync(message.Id, cancellationToken);
+            if (currentMessageId is null) continue;
+            message.MessageId = currentMessageId.Value;
+
             try
             {
                 var summary = await rsvps.GetSummaryAsync(message.EventId, guildId, cancellationToken);

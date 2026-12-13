@@ -30,7 +30,7 @@ Four background loops move events through the lifecycle. Only the first one cont
 | Worker | How often | What it does |
 |---|---|---|
 | `EventCacheRefreshWorker` | Checks every 5 minutes; requests a dataset from PokéData only when it is 6 hours old (plus 0–10 minutes of jitter), with backoff after failures | Updates the shared event cache. Triggers a full sync when events changed. |
-| `EventSyncWorker` (full sync) | Once when the bot connects, then `EVENT_SYNC_INTERVAL` (default 6 hours) after each run ends. Also runs early after a cache refresh that changed events, and after `/eventbot configure`. Not aligned to any time of day. | 1. Deletes posts whose event day is over. 2. Edits posts that changed or whose RSVPs closed. 3. Posts new events. |
+| `EventSyncWorker` (full sync) | Once when the bot connects, then `EVENT_SYNC_INTERVAL` (default 6 hours) after each run ends. Also runs early after a cache refresh that changed events, and after `/eventbot configure`. Not aligned to any time of day. | 1. Deletes posts whose event day is over. 2. Edits posts that changed or whose RSVPs closed. 3. Posts new events. 4. Reorders posts so each channel is in date order. |
 | `RsvpClosureWorker` | Every 5 minutes after the bot connects | Greys out the RSVP buttons on posts whose RSVPs just closed. Database reads only, plus one Discord edit per closed post. |
 | `GuildMemberTracker` | On Discord member events, and a catch-up each time the bot connects | Keeps nicknames current; removes upcoming RSVPs of members who leave |
 
@@ -53,6 +53,18 @@ Four background loops move events through the lifecycle. Only the first one cont
 - The post shows the date (as a Discord timestamp, so each member sees their own time zone), the venue, the
   Going and Interested counts with names, and a link to the event page. It has four buttons: 👀 Interested,
   ✅ Going, ❌ Not Going and 👥 Who's going?.
+- **Order.** Each channel's posts are kept in date order: the latest event at the top and the soonest at the
+  bottom, so the events coming up next are right where the channel opens. A batch of new events is posted latest
+  first. Discord can only add a message at the bottom, so when a new event starts later than ones already posted,
+  or an event is rescheduled, the end of the full sync moves events between the existing posts by editing them.
+  Edits don't notify anyone. Only the posts whose event changes are edited, bottom first, at Discord's edit rate
+  (about 5 per 5 seconds per channel), so moving 30 events takes about 30 seconds. Events with the same start keep
+  their current order.
+- **RSVPs follow the event**, not the post: they are stored per event, so moving an event to another post keeps
+  its counts, names and attendee list. A post that has just been reordered rejects clicks on its old buttons with
+  "The event posts are being put in date order. Please try again in a few seconds." until it is redrawn, so a
+  click never lands on the wrong event. A "View post" link always points at the event's current post, but older
+  links copied into chat may open a different event after a reorder.
 
 ## 3. While the event is upcoming
 

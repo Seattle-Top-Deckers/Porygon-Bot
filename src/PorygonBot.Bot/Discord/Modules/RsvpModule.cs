@@ -1,15 +1,22 @@
 using Discord;
 using Discord.Interactions;
 using Discord.WebSocket;
+using PorygonBot.Application.Caching;
+using PorygonBot.Application.Publishing;
 using PorygonBot.Application.Queries;
 using PorygonBot.Application.Rsvps;
 
 namespace PorygonBot.Bot.Discord.Modules;
 
 public sealed class RsvpModule(
-    RsvpService rsvpService, EventQueryService queries, TimeProvider clock, ILogger<RsvpModule> logger)
+    RsvpService rsvpService, EventQueryService queries, IKeyedLock locks, TimeProvider clock, ILogger<RsvpModule> logger)
     : InteractionModuleBase<SocketInteractionContext>
 {
+    /// <summary>
+    /// How long a click waits for a reorder to release the guild's posts. Discord needs a response within 3 seconds.
+    /// </summary>
+    private static readonly TimeSpan PostLockTimeout = TimeSpan.FromSeconds(2);
+
     private SocketMessageComponent Component => (SocketMessageComponent)Context.Interaction;
 
     [ComponentInteraction(RsvpButtonId.Prefix + ":*:*", ignoreGroupNames: true)]
@@ -29,6 +36,22 @@ public sealed class RsvpModule(
             await RespondAsync("That button isn't valid anymore.", ephemeral: true);
             return;
         }
+
+        // Hold the guild's post lock from the check to the edit, so a reorder can't move the event out of this post
+        // in between and have this response write it back.
+        IDisposable postLock;
+        try
+        {
+            using var timeout = new CancellationTokenSource(PostLockTimeout);
+            postLock = await locks.AcquireEventPostsAsync(Context.Guild.Id, timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            await RespondAsync(RsvpService.MovedError, ephemeral: true);
+            return;
+        }
+
+        using var heldPostLock = postLock;
 
         var displayName = (Context.User as SocketGuildUser)?.DisplayName ?? Context.User.GlobalName ?? Context.User.Username;
         var result = await rsvpService.SetRsvpAsync(

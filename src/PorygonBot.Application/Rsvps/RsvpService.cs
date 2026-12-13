@@ -22,6 +22,9 @@ public sealed record RsvpResult(
 
 public class RsvpService(IApplicationDbContext db, TimeProvider clock, ILogger<RsvpService> logger)
 {
+    /// <summary>Shown when a click lands on a post that is being reordered and no longer holds the event.</summary>
+    public const string MovedError = "The event posts are being put in date order. Please try again in a few seconds.";
+
     /// <summary>
     /// Sets the user's RSVP for an event in a guild, replacing any existing status.
     /// The event must have been posted in that guild as <paramref name="messageId"/>.
@@ -39,6 +42,15 @@ public class RsvpService(IApplicationDbContext db, TimeProvider clock, ILogger<R
         var message = await db.GuildEventMessages
             .Include(m => m.Event)
             .SingleOrDefaultAsync(m => m.GuildId == guildId && m.EventId == eventId, cancellationToken);
+
+        if (message is not null && message.DeletedAt is null && message.MessageId != messageId)
+        {
+            // The post is being reordered: it still shows this event, which has already moved to another post.
+            logger.LogInformation(
+                "Rejected RSVP for event {EventId} in guild {GuildId} on message {MessageId}; the event moved to message {CurrentMessageId}",
+                eventId, guildId, messageId, message.MessageId);
+            return RsvpResult.Fail(MovedError);
+        }
 
         if (message is null || message.MessageId != messageId)
         {

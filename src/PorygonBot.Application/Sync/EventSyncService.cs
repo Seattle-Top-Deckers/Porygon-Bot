@@ -16,11 +16,15 @@ public sealed record SyncResult
     public int MessagesCreated { get; set; }
     public int MessagesUpdated { get; set; }
     public int MessagesDeleted { get; set; }
+
+    /// <summary>Posts edited to show a different event so the channel stays in date order.</summary>
+    public int MessagesReordered { get; set; }
 }
 
 /// <summary>
 /// Posts cached events to every enabled guild, edits posts whose event changed since they were last rendered or whose
-/// RSVPs closed, and deletes posts once their event day is over.
+/// RSVPs closed, and deletes posts once their event day is over. Keeps each channel's posts in date order, latest at the
+/// top and soonest at the bottom, by editing posts to move events between them.
 /// Reads only the shared event cache; it never calls the event source (see <see cref="EventCacheService"/>).
 /// Idempotent: re-running with an unchanged cache changes nothing and posts nothing.
 /// </summary>
@@ -29,6 +33,7 @@ public class EventSyncService(
     CachedEventReader cachedEvents,
     IEventMessagePublisher publisher,
     RsvpService rsvpService,
+    IKeyedLock locks,
     TimeProvider clock,
     ILogger<EventSyncService> logger)
 {
@@ -73,11 +78,15 @@ public class EventSyncService(
             }
         }
 
+        // Last, so new posts and changed start times are both in place before the order is worked out.
+        await ReorderMessagesAsync(runStartedAt, result, cancellationToken);
+
         logger.LogInformation(
             "Guild synchronization completed: {GuildsSynced} guild(s) synced, {GuildsFailed} failed, {EventsMatched} cached events matched, " +
-            "{MessagesCreated} messages created, {MessagesUpdated} messages updated, {MessagesDeleted} messages deleted",
+            "{MessagesCreated} messages created, {MessagesUpdated} messages updated, {MessagesDeleted} messages deleted, " +
+            "{MessagesReordered} messages reordered",
             result.GuildsSynced, result.GuildsFailed, result.EventsMatched, result.MessagesCreated, result.MessagesUpdated,
-            result.MessagesDeleted);
+            result.MessagesDeleted, result.MessagesReordered);
 
         return result;
     }
@@ -206,22 +215,14 @@ public class EventSyncService(
 
         foreach (var message in messages)
         {
-            try
-            {
-                var summary = await rsvpService.GetSummaryAsync(message.EventId, message.GuildId, cancellationToken);
-                await publisher.UpdateAsync(message, message.Event, summary, cancellationToken);
-                updated++;
+            using var postLock = await locks.AcquireEventPostsAsync(message.GuildId, cancellationToken);
 
-                logger.LogInformation(
-                    "Discord event message updated: message {MessageId} in guild {GuildId} for event {EventId}",
-                    message.MessageId, message.GuildId, message.EventId);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogError(ex,
-                    "Failed to update Discord message {MessageId} in guild {GuildId} for event {EventId}",
-                    message.MessageId, message.GuildId, message.EventId);
-            }
+            // A reorder may have moved the event to another post since the rows were loaded.
+            var currentMessageId = await db.GetCurrentMessageIdAsync(message.Id, cancellationToken);
+            if (currentMessageId is null) continue;
+            message.MessageId = currentMessageId.Value;
+
+            if (await TryRenderAsync(message, cancellationToken)) updated++;
 
             // Stamp even on failure: one attempt per change, so a deleted message is not retried every run.
             message.LastUpdatedAt = now;
@@ -232,6 +233,131 @@ public class EventSyncService(
         return updated;
     }
 
+    /// <summary>Renders the message's event, with current RSVPs, into its post. Call while holding the post lock.</summary>
+    /// <returns><c>true</c> if the post was edited; <c>false</c> if the edit failed (logged).</returns>
+    private async Task<bool> TryRenderAsync(GuildEventMessage message, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var summary = await rsvpService.GetSummaryAsync(message.EventId, message.GuildId, cancellationToken);
+            await publisher.UpdateAsync(message, message.Event, summary, cancellationToken);
+
+            logger.LogInformation(
+                "Discord event message updated: message {MessageId} in guild {GuildId} for event {EventId}",
+                message.MessageId, message.GuildId, message.EventId);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex,
+                "Failed to update Discord message {MessageId} in guild {GuildId} for event {EventId}",
+                message.MessageId, message.GuildId, message.EventId);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Keeps each channel's posts in date order: latest event in the top (oldest) post, soonest event in the bottom
+    /// (newest) post, so members find what's coming up next without scrolling. Discord can't insert a message above
+    /// others, so new events are posted at the bottom and the events are then moved between the existing posts by
+    /// editing them. Only posts that change event are edited; a channel already in order costs no Discord calls.
+    /// RSVPs belong to the event, not the post, so they move with it.
+    /// </summary>
+    /// <remarks>
+    /// Each event's new post is saved first, under the guild's post lock, and the posts are then edited one at a time,
+    /// each under the lock. Until a post is edited it still shows its old event, whose buttons are rejected because
+    /// that event now belongs to another post, so a click can never land on the wrong event.
+    /// Posts whose event day is over are left out: they are deleted, not moved.
+    /// </remarks>
+    private async Task ReorderMessagesAsync(DateTime now, SyncResult result, CancellationToken cancellationToken)
+    {
+        var live = await db.GuildEventMessages
+            .Include(m => m.Event)
+            .Where(m => m.DeletedAt == null)
+            .ToListAsync(cancellationToken);
+
+        var channels = live
+            .Where(m => m.Event.GetPostExpiresAt() > now)
+            .GroupBy(m => (m.GuildId, m.ChannelId));
+
+        foreach (var channel in channels)
+        {
+            try
+            {
+                result.MessagesReordered += await ReorderChannelAsync(channel.Key.GuildId, channel.ToList(), now, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Failed to reorder event posts in channel {ChannelId} in guild {GuildId}",
+                    channel.Key.ChannelId, channel.Key.GuildId);
+            }
+        }
+    }
+
+    private async Task<int> ReorderChannelAsync(
+        ulong guildId, IReadOnlyList<GuildEventMessage> messages, DateTime now, CancellationToken cancellationToken)
+    {
+        var moved = AssignInDateOrder(messages);
+        if (moved.Count == 0) return 0;
+
+        // Mark moved posts as never rendered until they are edited below. If the run stops part way (shutdown), the
+        // next full sync sees them as changed and redraws them, instead of leaving a post showing its old event.
+        foreach (var message in moved) message.LastUpdatedAt = DateTime.MinValue;
+
+        using (await locks.AcquireEventPostsAsync(guildId, cancellationToken))
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        logger.LogInformation(
+            "Reordering {MovedCount} of {PostCount} event post(s) in channel {ChannelId} in guild {GuildId}",
+            moved.Count, messages.Count, messages[0].ChannelId, guildId);
+
+        var reordered = 0;
+        var layoutVersion = publisher.LayoutVersion;
+
+        // Bottom first: the soonest events, the ones members look for, are in place soonest.
+        foreach (var message in moved.OrderByDescending(m => m.MessageId))
+        {
+            using var postLock = await locks.AcquireEventPostsAsync(guildId, cancellationToken);
+
+            if (await TryRenderAsync(message, cancellationToken)) reordered++;
+
+            message.LastUpdatedAt = now;
+            message.LayoutVersion = layoutVersion;
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        return reordered;
+    }
+
+    /// <summary>
+    /// Reassigns the channel's posts so that, top to bottom, they hold the events from latest to soonest.
+    /// Discord message IDs increase over time, so the lowest ID is the top post. Events that start at the same time
+    /// keep their current order, so a tie never causes an edit.
+    /// </summary>
+    /// <returns>The messages that now point at a different post and must be re-rendered.</returns>
+    private static IReadOnlyList<GuildEventMessage> AssignInDateOrder(IReadOnlyList<GuildEventMessage> messages)
+    {
+        var postsTopToBottom = messages.Select(m => m.MessageId).Order().ToList();
+        var eventsLatestFirst = messages
+            .OrderByDescending(m => m.Event.StartDateTime)
+            .ThenBy(m => m.MessageId)
+            .ToList();
+
+        var moved = new List<GuildEventMessage>();
+        for (var i = 0; i < eventsLatestFirst.Count; i++)
+        {
+            var message = eventsLatestFirst[i];
+            if (message.MessageId == postsTopToBottom[i]) continue;
+
+            message.MessageId = postsTopToBottom[i];
+            moved.Add(message);
+        }
+
+        return moved;
+    }
+
     private async Task PostNewEventsAsync(
         GuildConfiguration guild, IReadOnlyList<PokemonEvent> events, DateTime now, SyncResult result, CancellationToken cancellationToken)
     {
@@ -240,7 +366,11 @@ public class EventSyncService(
             .Select(m => m.EventId)
             .ToHashSetAsync(cancellationToken);
 
-        var toPost = events.Where(e => !alreadyPosted.Contains(e.Id)).ToList();
+        // Latest first, so a batch of new posts is already in date order (latest at the top) and needs no reordering.
+        var toPost = events
+            .Where(e => !alreadyPosted.Contains(e.Id))
+            .OrderByDescending(e => e.StartDateTime)
+            .ToList();
 
         foreach (var pokemonEvent in toPost)
         {
