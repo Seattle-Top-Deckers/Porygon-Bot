@@ -247,7 +247,7 @@ public sealed class TestHarness : IDisposable
     {
         await using var db = Database.CreateContext();
         var rsvps = new RsvpService(db, Clock, NullLogger<RsvpService>.Instance);
-        var sync = new EventSyncService(db, new CachedEventReader(db), Publisher, rsvps, Clock, NullLogger<EventSyncService>.Instance);
+        var sync = new EventSyncService(db, new CachedEventReader(db), Publisher, rsvps, Locks, Clock, NullLogger<EventSyncService>.Instance);
         return await sync.SyncAllAsync();
     }
 
@@ -256,7 +256,7 @@ public sealed class TestHarness : IDisposable
     {
         await using var db = Database.CreateContext();
         var rsvps = new RsvpService(db, Clock, NullLogger<RsvpService>.Instance);
-        var sync = new EventSyncService(db, new CachedEventReader(db), Publisher, rsvps, Clock, NullLogger<EventSyncService>.Instance);
+        var sync = new EventSyncService(db, new CachedEventReader(db), Publisher, rsvps, Locks, Clock, NullLogger<EventSyncService>.Instance);
         return await sync.RerenderClosedRsvpsAsync();
     }
 
@@ -299,7 +299,7 @@ public sealed class TestHarness : IDisposable
     {
         await using var db = Database.CreateContext();
         var rsvps = new RsvpService(db, Clock, NullLogger<RsvpService>.Instance);
-        return await action(new GuildMemberService(db, rsvps, Publisher, Clock, NullLogger<GuildMemberService>.Instance));
+        return await action(new GuildMemberService(db, rsvps, Publisher, Locks, Clock, NullLogger<GuildMemberService>.Instance));
     }
 
     public Task WithMembersAsync(Func<GuildMemberService, Task> action) =>

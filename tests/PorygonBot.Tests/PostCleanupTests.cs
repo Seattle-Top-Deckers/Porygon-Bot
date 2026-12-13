@@ -125,6 +125,7 @@ public class PostCleanupTests : IDisposable
     {
         await PostEventAsync();
         await PostEventAsync("26-10-000002", start: DallasStart.AddDays(1));
+        _h.Publisher.Updates.Clear(); // The later event was posted last, so the two posts were reordered.
 
         SetNow(DallasStart.AddMinutes(59));
         Assert.Equal(0, await _h.RerenderClosedRsvpsAsync());
