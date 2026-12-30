@@ -164,10 +164,12 @@ differs:
 ## Registration details
 
 Anyone can add an event page link, a player capacity and a registration status to an event with `/events edit`, from when
-it is posted until its post is deleted, unless it was cancelled.
+it is posted until its post is deleted, unless it was cancelled. On PokéData events, anyone can also add an entry fee and
+free-text details.
 
 - They are stored per server in `GuildEventMessages`, not on the shared event, so other servers don't see them and
-  PokéData refreshes don't overwrite them. The exception is a community event's link, which is stored on the event.
+  PokéData refreshes don't overwrite them. The exceptions are a community event's link, entry fee and
+  details, which are stored on the event.
 - The post is redrawn straight away, keeping RSVPs. If Discord refuses the edit, the next full sync redraws it.
 - They stay with the event when its post is reordered or moved to another channel, and still show in `/events details`
   after the post is deleted.

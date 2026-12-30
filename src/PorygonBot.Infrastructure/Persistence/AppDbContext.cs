@@ -76,6 +76,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => new { x.GuildId, x.EventId }).IsUnique();
             e.Property(x => x.EventPageUrl).HasMaxLength(512);
             e.Property(x => x.RegistrationStatus).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.EntryFee).HasMaxLength(100);
+            e.Property(x => x.Details).HasMaxLength(300);
             e.HasOne(x => x.Event).WithMany().HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Cascade);
         });
 

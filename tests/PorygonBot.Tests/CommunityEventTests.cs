@@ -322,8 +322,18 @@ public sealed class CommunityEventTests : IDisposable
     {
         var id = await PostPokeDataEventAsync();
 
-        var edit = await EditPokeDataAsync(id, new CommunityEventInput { Name = "New", Capacity = 64 });
-        Assert.Contains("comes from PokéData", edit.Error);
+        foreach (var input in new CommunityEventInput[]
+                 {
+                     new() { Name = "New", Capacity = 64 },
+                     new() { Prizes = "$500", EntryFee = "$5" },
+                     new() { Date = "2026-10-20" },
+                     new() { Address = "1 Main St" },
+                     new() { Format = EventFormat.Standard },
+                 })
+        {
+            Assert.Contains("comes from PokéData", (await EditPokeDataAsync(id, input)).Error);
+        }
+
         Assert.Empty(_h.Publisher.Updates);
         Assert.Empty(await WithServiceAsync(s => s.GetCancellableAsync(TestHarness.GuildId, Author, true, null, 25)));
         Assert.NotNull((await WithServiceAsync(s => s.CancelAsync(TestHarness.GuildId, Author, true, id))).Error);
@@ -347,6 +357,12 @@ public sealed class CommunityEventTests : IDisposable
         Registration = RegistrationStatus.Accepting,
     };
 
+    /// <summary>Everything anyone may set on a PokéData event.</summary>
+    private static readonly CommunityEventInput SourceEventDetails = Registration with { EntryFee = " $5 ", Details = "Bring a deck list" };
+
+    private static readonly RegistrationDetails ExpectedOnSourceEvent =
+        new("https://example.com/cup", 64, RegistrationStatus.Accepting, "$5", "Bring a deck list");
+
     private static readonly RegistrationDetails Expected = new("https://example.com/cup", 64, RegistrationStatus.Accepting);
 
     [Fact]
@@ -368,6 +384,27 @@ public sealed class CommunityEventTests : IDisposable
         Assert.Equal(officialLink, (await StoredAsync(id)).RegistrationUrl);
         await using var db = _h.Database.CreateContext();
         Assert.Equal(Expected, (await db.GuildEventMessages.SingleAsync(m => m.EventId == id)).GetRegistration());
+    }
+
+    [Fact]
+    public async Task Anyone_can_add_an_entry_fee_and_details_to_a_pokedata_event_and_clear_them()
+    {
+        var id = await PostPokeDataEventAsync();
+
+        Assert.Equal(CommunityEventOutcome.Succeeded, (await EditPokeDataAsync(id, SourceEventDetails)).Outcome);
+        Assert.Equal(ExpectedOnSourceEvent, _h.Publisher.Drawn[id]);
+
+        await _h.RefreshAsync();
+        _h.Publisher.LayoutVersion++;
+        await _h.GuildSyncAsync();
+        Assert.Equal(ExpectedOnSourceEvent, _h.Publisher.Drawn[id]);
+
+        await EditPokeDataAsync(id, new CommunityEventInput { EntryFee = "none", Details = "None" });
+        Assert.Equal(Expected, _h.Publisher.Drawn[id]);
+
+        // Not on the shared event, which other servers show too.
+        var stored = await StoredAsync(id);
+        Assert.Equal((null, null), (stored.EntryFee, stored.Details));
     }
 
     [Fact]
@@ -408,6 +445,8 @@ public sealed class CommunityEventTests : IDisposable
 
         Assert.Equal(CommunityEventOutcome.Succeeded, (await EditAsync(id, Registration, SomeoneElse)).Outcome);
         Assert.Contains("Only the person", (await EditAsync(id, Registration with { Prizes = "$1" }, SomeoneElse)).Error);
+        Assert.Contains("Only the person", (await EditAsync(id, new CommunityEventInput { EntryFee = "$1" }, SomeoneElse)).Error);
+        Assert.Contains("Only the person", (await EditAsync(id, new CommunityEventInput { Details = "Hi" }, SomeoneElse)).Error);
 
         Assert.Equal("https://example.com/cup", (await StoredAsync(id)).RegistrationUrl);
         Assert.Equal(Expected with { EventPageUrl = null }, _h.Publisher.Drawn[id]);
@@ -430,7 +469,7 @@ public sealed class CommunityEventTests : IDisposable
     public async Task Registration_details_move_with_the_post_to_a_new_channel()
     {
         var id = await PostPokeDataEventAsync();
-        await EditPokeDataAsync(id, Registration);
+        await EditPokeDataAsync(id, SourceEventDetails);
         await using (var db = _h.Database.CreateContext())
         {
             (await db.GuildConfigurations.SingleAsync(g => g.GuildId == TestHarness.GuildId)).EventChannelId = 999;
@@ -441,7 +480,7 @@ public sealed class CommunityEventTests : IDisposable
         await _h.GuildSyncAsync();
 
         Assert.Equal(999UL, _h.Publisher.Posts[^1].ChannelId);
-        Assert.Equal(Expected, _h.Publisher.Drawn[id]);
+        Assert.Equal(ExpectedOnSourceEvent, _h.Publisher.Drawn[id]);
     }
 
     [Fact]

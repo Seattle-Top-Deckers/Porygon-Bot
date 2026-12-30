@@ -9,8 +9,8 @@ namespace PorygonBot.Bot.Discord.Modules;
 
 /// <summary>The commands that add and cancel events that members enter by hand, and edit the details of any event.</summary>
 /// <remarks>
-/// Open to everyone. Anyone can edit any event's registration details, but members can cancel, or edit the other fields
-/// of, only the events they added, unless they have Manage Server. In the same module as the
+/// Open to everyone. Anyone can edit any event's registration details, and the entry fee and details of PokéData events,
+/// but members can cancel, or edit the other fields of, only the events they added, unless they have Manage Server. In the same module as the
 /// other <c>/events</c> commands because Discord needs all subcommands registered under one command.
 /// </remarks>
 public sealed partial class EventsModule
@@ -97,7 +97,7 @@ public sealed partial class EventsModule
         await ReplaceWarningAsync(discarded ? "OK, nothing was posted." : CommunityEventService.PendingExpiredError, embed: null);
     }
 
-    [SlashCommand("edit", "Add a link, capacity or registration status to an event, or fix one you added")]
+    [SlashCommand("edit", "Add a link, capacity, entry fee or other details to an event, or fix one you added")]
     public async Task EditAsync(
         [Summary("event", "The event to change")][Autocomplete(typeof(EditableEventAutocompleteHandler))] string eventId,
         [Summary("link", "Event page starting with https://, or none to clear")][MaxLength(MaxLinkLength)] string? link = null,

@@ -33,7 +33,7 @@ PokéData events.php ──► EventCacheRefreshWorker ──► shared event ca
   cleanup as other events, and appear only in the server they were added in. The bot warns before posting one that
   looks like it is already posted.
 - Registration details: anyone can add the organizer's event page, the player capacity and whether registration is open to
-  any posted event with `/events edit`. They show on the post and in `/events details`.
+  any posted event with `/events edit`, plus an entry fee and other details to PokéData events. They show on the post and in `/events details`.
 - Shows dates with Discord timestamps, so each user sees their own time zone.
 
 ## Commands
@@ -45,7 +45,7 @@ PokéData events.php ──► EventCacheRefreshWorker ──► shared event ca
 | `/events details` | everyone | An event's details and who's going. Pick the event from the autocomplete list (date and name). It shows upcoming events until you type; typing searches every event, past ones included. |
 | `/events near` | everyone | Live PokéData search for Challenges and Cups near a place you type, e.g. `location:Austin, TX radius:50`. Also lists this server's community events there, if they have an address. |
 | `/events add` | everyone | Add a community event and post it right away (see [Community events](#community-events)) |
-| `/events edit` | everyone | Add an event page, capacity or registration status to any posted event (see [Registration details](#registration-details)). Members can also change everything else on events they added; Manage Server for all community events. The post is edited. |
+| `/events edit` | everyone | Add an event page, capacity or registration status to any posted event, or an entry fee and details to a PokéData event (see [Registration details](#registration-details)). Members can also change everything else on events they added; Manage Server for all community events. The post is edited. |
 | `/events cancel` | everyone, for events they added; Manage Server for all | Mark a community event cancelled: the title gets "[Cancelled]" and the RSVP buttons are greyed out |
 | `/eventbot status` | everyone | This server's configuration |
 | `/eventbot configure` | Manage Server | Set channel, location, event types, look-ahead, enable/disable |
@@ -81,17 +81,20 @@ only), `entry_fee`, `prizes` and `details`.
 ### Registration details
 
 PokéData only links each event's page on pokemon.com, which rarely says how to register. When you find out more, add it
-with `/events edit`. Anyone can set these three options, on any event with a post in the server:
+with `/events edit`. Anyone can set these options, on events with a post in the server:
 
-| Option | Shown as | Clear with |
-|---|---|---|
-| `link` (`https://` only) | **Event Page**, before the official **Play Pokémon Page** link, and as the title's link | `none` |
-| `capacity` | "Max 64 players" | `0` |
-| `registration` | "Accepting Registrations" or "Not Accepting Registrations" | `Unknown (clear)` |
+| Option | On which events | Shown as | Clear with |
+|---|---|---|---|
+| `link` (`https://` only) | All | **Event Page**, before the official **Play Pokémon Page** link, and as the title's link | `none` |
+| `capacity` | All | "Max 64 players" | `0` |
+| `registration` | All | "Accepting Registrations" or "Not Accepting Registrations" | `Unknown (clear)` |
+| `entry_fee` | PokéData | "Entry: $5" | `none` |
+| `details` | PokéData | As typed | `none` |
 
-They belong to the server they were added in, and PokéData refreshes never change them. The other options work only on
-community events, for the member who added the event or someone with **Manage Server**. On a community event, `link`
-replaces the one it was added with. The bot logs the user ID behind each edit.
+They belong to the server they were added in, and PokéData refreshes never change them. On community events, only the
+member who added the event or someone with **Manage Server** can change `entry_fee`, `details` and the other options, and
+`link` replaces the one the event was added with. The other options don't work on PokéData events; `prizes` is left out
+because sanctioned events can't have cash prizes. The bot logs the user ID behind each edit.
 
 ## Support
 
