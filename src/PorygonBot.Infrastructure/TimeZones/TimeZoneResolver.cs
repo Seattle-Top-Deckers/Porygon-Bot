@@ -1,13 +1,8 @@
 using System.Collections.Concurrent;
 using GeoTimeZone;
+using PorygonBot.Application.Providers;
 
 namespace PorygonBot.Infrastructure.TimeZones;
-
-public interface ITimeZoneResolver
-{
-    /// <summary>Returns the time zone at the coordinates, or null when it cannot be determined.</summary>
-    TimeZoneInfo? Resolve(double latitude, double longitude);
-}
 
 /// <summary>Offline coordinate-to-IANA-zone lookup.</summary>
 public sealed class GeoTimeZoneResolver : ITimeZoneResolver

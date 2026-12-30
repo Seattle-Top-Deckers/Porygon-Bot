@@ -14,14 +14,14 @@ public sealed class EventsModule(
     EventQueryService queries, NearbyEventSearchService nearby, RsvpService rsvps, UserCooldown cooldown)
     : InteractionModuleBase<SocketInteractionContext>
 {
-    /// <summary>Name of the Cups/Challenges filter option on upcoming, mine and near.</summary>
+    /// <summary>Name of the event type filter option on upcoming, mine and near.</summary>
     public const string TypeOption = "type";
 
     private const int ListLimit = 15;
     private static readonly TimeSpan NearCooldown = TimeSpan.FromSeconds(30);
 
     [SlashCommand("upcoming", "Show upcoming events the bot knows about")]
-    public async Task UpcomingAsync([Summary(TypeOption, "Cups, Challenges or both (default all)")] EventTypeFilter type = EventTypeFilter.All)
+    public async Task UpcomingAsync([Summary(TypeOption, "Cups, Challenges or Community (default all)")] EventTypeFilter type = EventTypeFilter.All)
     {
         var events = await queries.GetUpcomingAsync(Context.Guild.Id, ListLimit, type);
         if (events.Count == 0)
@@ -34,7 +34,7 @@ public sealed class EventsModule(
     }
 
     [SlashCommand("mine", "Show events you're interested in or going to")]
-    public async Task MineAsync([Summary(TypeOption, "Cups, Challenges or both (default all)")] EventTypeFilter type = EventTypeFilter.All)
+    public async Task MineAsync([Summary(TypeOption, "Cups, Challenges or Community (default all)")] EventTypeFilter type = EventTypeFilter.All)
     {
         var events = await queries.GetUserEventsAsync(Context.Guild.Id, Context.User.Id, ListLimit, type);
         if (events.Count == 0)
@@ -75,13 +75,13 @@ public sealed class EventsModule(
             allowedMentions: AllowedMentions.None);
     }
 
-    [SlashCommand("near", "Search PokéData live for League Challenges and Cups near a place")]
+    [SlashCommand("near", "Search for League Challenges, Cups and community events near a place")]
     public async Task NearAsync(
         [Summary("location", "City, postcode or address, e.g. Austin, TX")][MinLength(2)][MaxLength(100)] string location,
         [Summary("radius", "Search radius (default 50)")][MinValue(1)][MaxValue(500)] double radius = 50,
         [Summary("unit", "Radius unit (default miles)")] DistanceUnit unit = DistanceUnit.Miles,
         [Summary("days", "How many days ahead to look (default 30)")][MinValue(1)][MaxValue(120)] int days = 30,
-        [Summary(TypeOption, "Cups, Challenges or both (default all)")] EventTypeFilter type = EventTypeFilter.All)
+        [Summary(TypeOption, "Cups, Challenges or Community (default all)")] EventTypeFilter type = EventTypeFilter.All)
     {
         if (!cooldown.TryStart("events-near", Context.User.Id, NearCooldown, out var remaining))
         {
@@ -95,7 +95,7 @@ public sealed class EventsModule(
         NearbyEventSearchResult? result;
         try
         {
-            result = await nearby.SearchAsync(location, radius, unit, days, type);
+            result = await nearby.SearchAsync(Context.Guild.Id, location, radius, unit, days, type);
         }
         catch (GeocodingException)
         {
@@ -121,6 +121,7 @@ public sealed class EventsModule(
     {
         EventTypeFilter.Cups => "League Cups",
         EventTypeFilter.Challenges => "League Challenges",
+        EventTypeFilter.Community => "community events",
         _ => "events",
     };
 
@@ -136,15 +137,16 @@ public sealed class EventsModule(
                 _ => "",
             };
             var place = ev.City is null ? "" : $" · {Format.Sanitize(ev.City)}";
+            var cancelled = ev.Status == EventStatus.Cancelled ? "**Cancelled:** " : "";
             lines.AppendLine(
-                $"{status}{EventEmbedBuilder.Timestamp(ev.StartDateTime, 'f')} — " +
+                $"{status}{cancelled}{EventEmbedBuilder.Timestamp(ev.StartDateTime, 'f')} — " +
                 $"[{Format.Sanitize(EventEmbedBuilder.ShortName(ev))}]({EventEmbedBuilder.MessageLink(message)}){place}");
         }
 
         return new EmbedBuilder()
             .WithTitle(title)
             .WithDescription(lines.ToString())
-            .WithFooter(EventEmbedBuilder.SourceDisclaimer)
+            .WithFooter(EventEmbedBuilder.Disclaimer(events.Select(e => e.Event)))
             .Build();
     }
 }

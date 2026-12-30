@@ -128,6 +128,9 @@ public sealed class FakePublisher : IEventMessagePublisher
     /// <summary>When set, <see cref="PostAsync"/> throws it.</summary>
     public Exception? PostFailure { get; set; }
 
+    /// <summary>When set, <see cref="UpdateAsync"/> throws it.</summary>
+    public Exception? UpdateFailure { get; set; }
+
     public Task<ulong> PostAsync(ulong guildId, ulong channelId, PokemonEvent pokemonEvent, RsvpSummary rsvps, CancellationToken cancellationToken = default)
     {
         if (PostFailure is not null) throw PostFailure;
@@ -140,6 +143,7 @@ public sealed class FakePublisher : IEventMessagePublisher
 
     public Task UpdateAsync(GuildEventMessage message, PokemonEvent pokemonEvent, RsvpSummary rsvps, CancellationToken cancellationToken = default)
     {
+        if (UpdateFailure is not null) throw UpdateFailure;
         Updates.Add((message.MessageId, pokemonEvent.Id, pokemonEvent.Status, rsvps, message.ChannelId));
         return Task.CompletedTask;
     }

@@ -50,6 +50,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Country).HasMaxLength(8);
             e.Property(x => x.RegistrationUrl).HasMaxLength(512);
             e.Property(x => x.SourceUrl).HasMaxLength(512);
+            e.Property(x => x.CreatedByName).HasMaxLength(GuildMember.MaxDisplayNameLength);
+            e.Property(x => x.Category).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Format).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.EntryFee).HasMaxLength(100);
+            e.Property(x => x.Prizes).HasMaxLength(100);
+            e.Property(x => x.Details).HasMaxLength(300);
         });
 
         modelBuilder.Entity<GuildConfiguration>(e =>

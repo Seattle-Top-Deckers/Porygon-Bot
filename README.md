@@ -4,7 +4,8 @@ A fork of [LeagueScout](https://github.com/mrsquidgydev/LeagueScout) by mrsquidg
 
 Discovers nearby Pokémon TCG League Challenges and League Cups from
 [PokéData Events](https://pokedata.ovh/events2/), posts each one once to a Discord channel,
-and lets members RSVP with buttons (👀 Interested / ✅ Going / ❌ Not Going).
+and lets members RSVP with buttons (👀 Interested / ✅ Going / ❌ Not Going). Organizers can also add events PokéData
+doesn't list, such as cash tournaments, store weeklies and trade nights.
 
 ```
 PokéData events.php ──► EventCacheRefreshWorker ──► shared event cache (SQLite) ──► EventSyncWorker ──► Discord embed + buttons ──► RSVPs
@@ -28,6 +29,9 @@ PokéData events.php ──► EventCacheRefreshWorker ──► shared event ca
 - "Who's going?" button and `/events details` list who is Going, then Interested, alphabetically by server
   nickname. Members are shown as mentions without pinging anyone. Members who leave the server are dropped from
   upcoming events and shown by their last known nickname on past ones.
+- Community events: organizers add events by hand with `/event add`. They get the same card, RSVP buttons, closing and
+  cleanup as other events, and appear only in the server they were added in. The bot warns before posting one that
+  looks like it is already posted.
 - Shows dates with Discord timestamps, so each user sees their own time zone.
 
 ## Commands
@@ -37,7 +41,10 @@ PokéData events.php ──► EventCacheRefreshWorker ──► shared event ca
 | `/events upcoming` | everyone | Next upcoming events posted in this server |
 | `/events mine` | everyone | Upcoming events you marked Interested or Going |
 | `/events details` | everyone | An event's details and who's going. Pick the event from the autocomplete list (date and name). It shows upcoming events until you type; typing searches every event, past ones included. |
-| `/events near` | everyone | Live PokéData search for Challenges and Cups near a place you type, e.g. `location:Austin, TX radius:50` |
+| `/events near` | everyone | Live PokéData search for Challenges and Cups near a place you type, e.g. `location:Austin, TX radius:50`. Also lists this server's community events there, if they have an address. |
+| `/event add` | Manage Events, or roles you allow | Add a community event and post it right away (see [Community events](#community-events)) |
+| `/event edit` | Same, for events you added; Manage Server for all | Change a community event; the post is edited |
+| `/event cancel` | Same as `/event edit` | Mark a community event cancelled: the title gets "[Cancelled]" and the RSVP buttons are greyed out |
 | `/eventbot status` | everyone | This server's configuration |
 | `/eventbot configure` | Manage Server | Set channel, location, event types, look-ahead, enable/disable |
 | `/eventbot diagnostics` | Manage Server | PokéData cache health for this server's dataset (see [Diagnostics](#diagnostics)) |
@@ -45,8 +52,29 @@ PokéData events.php ──► EventCacheRefreshWorker ──► shared event ca
 
 All responses are ephemeral.
 
-`/events upcoming`, `/events mine` and `/events near` take an optional `type` option: `All` (default), `Cups` or
-`Challenges`.
+`/events upcoming`, `/events mine` and `/events near` take an optional `type` option: `All` (default), `Cups`,
+`Challenges` or `Community`.
+
+### Community events
+
+`/event add` needs a `name`, `category` (Tournament, Weekly, Release, Casual or Other), `date` (`2027-01-16`), `time`
+(`11:00 AM` or `11:00`, in the venue's local time) and `venue`. Optional: `address`, `format`, `link` (`https://`
+only), `entry_fee`, `prizes` and `details`.
+
+- **Who can use it.** By default, members with the **Manage Events** permission. To allow others, such as an "Event
+  Organizer" role, go to **Server Settings → Integrations → your bot → `/event`** and add the role. This grants add, edit
+  and cancel together. Discord sets permissions per command, not per subcommand, which is why these are not part
+  of `/events`.
+- **Time zone.** Taken from the `address`. Without one, or if it can't be found, the bot uses the time zone of the
+  server's configured location: the centre of a radius search, or the zone shared by all cached events in the
+  configured regions. If there is no single one, the bot refuses and asks for an address.
+- **Dates** must be in the future and at most a year away.
+- **Posting** is immediate and ignores the server's area, event type and look-ahead settings. The server needs an
+  events channel and posting turned on.
+- **Duplicates.** If an upcoming post has a similar name or venue on the same date, or the same link, the bot shows it
+  and asks before posting.
+- **Editing.** `/event edit` changes only the options you give. Type `none` to clear `address`, `link`, `entry_fee`,
+  `prizes` or `details`.
 
 ## Support
 
@@ -199,10 +227,11 @@ as `PokeData__RefreshInterval=12:00:00`. All have defaults; existing deployments
 
 Guild filtering lives in the database, not in environment variables.
 
-`/events near` geocodes the typed place with [Nominatim](https://nominatim.org/) (OpenStreetMap), configured
+`/events near` and the `address` of `/event add` and `/event edit` are geocoded with [Nominatim](https://nominatim.org/) (OpenStreetMap), configured
 under `Nominatim`. The public instance allows 1 request per second and requires an identifying User-Agent, so
-the bot spaces requests, caches places for 7 days and results for 15 minutes, and limits each user to one
-search every 30 seconds. Typed locations are not stored or logged.
+the bot spaces requests, caches places for 7 days and search results for 15 minutes, and limits each user
+to one `/events near` search every 30 seconds. Locations typed in `/events near` are not stored or logged. A community
+event's address is stored and shown on its post.
 
 For JSON logs set `Logging__Console__FormatterName=json`.
 
@@ -248,7 +277,7 @@ dotnet ef migrations add <Name> --project src/PorygonBot.Infrastructure --startu
 | Project | Responsibility |
 |---|---|
 | `PorygonBot.Domain` | Entities and rules: `PokemonEvent` (canonical cached event, change and missing detection), `DatasetSyncState`, `GuildConfiguration`, `GuildEventMessage`, `EventRsvp` |
-| `PorygonBot.Application` | `IEventProvider`; `Caching/` (`EventDataset` keys, `EventCacheService` refresh + backoff, `IKeyedLock`, `CachedEventReader`, diagnostics); `EventSyncService` (cache to Discord); `RsvpService`, queries, `IEventMessagePublisher`, `IApplicationDbContext` |
+| `PorygonBot.Application` | `IEventProvider`; `Caching/` (`EventDataset` keys, `EventCacheService` refresh + backoff, `IKeyedLock`, `CachedEventReader`, diagnostics); `EventSyncService` (cache to Discord); `RsvpService`; `CommunityEventService` (events added by hand); queries, `IEventMessagePublisher`, `IApplicationDbContext` |
 | `PorygonBot.Infrastructure` | EF Core `AppDbContext` + SQLite migrations, `PokeDataEventProvider` (DTOs stay here, HTTP error classification), time-zone lookup |
 | `PorygonBot.Bot` | Host, Discord.Net client, slash commands, RSVP and "Who's going?" buttons, embeds, member tracking, `EventCacheRefreshWorker`, `EventSyncWorker`, `RsvpClosureWorker` |
 | `PorygonBot.Tests` | xUnit tests against in-memory SQLite with the real migrations |

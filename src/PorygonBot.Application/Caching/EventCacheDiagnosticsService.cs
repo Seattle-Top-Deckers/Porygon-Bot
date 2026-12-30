@@ -79,9 +79,9 @@ public class EventCacheDiagnosticsService(
                 state?.LastResultCount ?? 0);
         }
 
-        var cachedCount = await db.Events.CountAsync(cancellationToken);
+        var cachedCount = await db.Events.CountAsync(e => e.OwnerGuildId == null, cancellationToken);
         var upcomingCount = await db.Events.CountAsync(
-            e => e.Status == EventStatus.Active && e.StartDateTime > now, cancellationToken);
+            e => e.OwnerGuildId == null && e.Status == EventStatus.Active && e.StartDateTime > now, cancellationToken);
 
         int? matchingCount = guild is not null && dataset is not null
             ? (await cachedEvents.GetMatchingAsync(guild, now, cancellationToken)).Count

@@ -8,6 +8,9 @@ namespace PorygonBot.Domain;
 /// </summary>
 public class PokemonEvent
 {
+    /// <summary><see cref="Source"/> of community events, which members add by hand.</summary>
+    public const string ManualSource = "manual";
+
     public Guid Id { get; set; } = Guid.NewGuid();
 
     public required string Source { get; set; }
@@ -36,6 +39,25 @@ public class PokemonEvent
 
     public string? RegistrationUrl { get; set; }
     public string? SourceUrl { get; set; }
+
+    /// <summary>
+    /// The server a community event was added in, the only one it is ever shown in. Null for events from a source.
+    /// </summary>
+    public ulong? OwnerGuildId { get; set; }
+
+    /// <summary>The member who added a community event.</summary>
+    public ulong? CreatedByUserId { get; set; }
+
+    /// <summary>That member's server nickname when they added it, for the post footer, which can't show mentions.</summary>
+    public string? CreatedByName { get; set; }
+
+    public CommunityEventCategory? Category { get; set; }
+    public EventFormat? Format { get; set; }
+    public string? EntryFee { get; set; }
+    public string? Prizes { get; set; }
+    public string? Details { get; set; }
+
+    public bool IsCommunity => EventType == PokemonEventType.Community;
 
     public DateTime FirstSeenAt { get; set; }
     public DateTime LastSeenAt { get; set; }
@@ -95,6 +117,14 @@ public class PokemonEvent
         TryGetTimeZone(out var zone)
             ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(StartDateTime, DateTimeKind.Utc), zone)
             : StartDateTime;
+
+    /// <summary>Converts a wall-clock time at a venue to UTC. A time skipped by a DST jump moves past the gap.</summary>
+    public static DateTime ToUtc(DateTime local, TimeZoneInfo zone)
+    {
+        var unspecified = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+        if (zone.IsInvalidTime(unspecified)) unspecified = unspecified.AddHours(1);
+        return TimeZoneInfo.ConvertTimeToUtc(unspecified, zone);
+    }
 
     /// <summary>The venue's time zone, when <see cref="TimeZoneId"/> is set and known to this system.</summary>
     public bool TryGetTimeZone([NotNullWhen(true)] out TimeZoneInfo? zone)

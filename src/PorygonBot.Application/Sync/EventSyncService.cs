@@ -448,7 +448,7 @@ public class EventSyncService(
     /// keep their current order, so a tie never causes an edit.
     /// </summary>
     /// <returns>The messages that now point at a different post and must be re-rendered.</returns>
-    private static IReadOnlyList<GuildEventMessage> AssignInDateOrder(IReadOnlyList<GuildEventMessage> messages)
+    internal static IReadOnlyList<GuildEventMessage> AssignInDateOrder(IReadOnlyList<GuildEventMessage> messages)
     {
         var postsTopToBottom = messages.Select(m => m.MessageId).Order().ToList();
         var eventsLatestFirst = messages
