@@ -156,8 +156,10 @@ public class EventSyncService(
             ulong messageId;
             try
             {
+                // A member may have added registration details since the rows were loaded.
+                (await db.GetCurrentPostAsync(message.Id, cancellationToken))?.CopyTo(message);
                 var summary = await rsvpService.GetSummaryAsync(message.EventId, guild.GuildId, cancellationToken);
-                messageId = await publisher.PostAsync(guild.GuildId, channelId, message.Event, summary, cancellationToken);
+                messageId = await publisher.PostAsync(guild.GuildId, channelId, message.Event, summary, message.GetRegistration(), cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -330,8 +332,7 @@ public class EventSyncService(
             // A reorder or a channel change may have moved the event to another post since the rows were loaded.
             var currentPost = await db.GetCurrentPostAsync(message.Id, cancellationToken);
             if (currentPost is null) continue;
-            message.ChannelId = currentPost.ChannelId;
-            message.MessageId = currentPost.MessageId;
+            currentPost.CopyTo(message);
 
             if (await TryRenderAsync(message, cancellationToken)) updated++;
 
@@ -432,6 +433,9 @@ public class EventSyncService(
         {
             using var postLock = await locks.AcquireEventPostsAsync(guildId, cancellationToken);
 
+            // A member may have added registration details since the rows were loaded.
+            (await db.GetCurrentPostAsync(message.Id, cancellationToken))?.CopyTo(message);
+
             if (await TryRenderAsync(message, cancellationToken)) reordered++;
 
             message.LastUpdatedAt = now;
@@ -489,7 +493,7 @@ public class EventSyncService(
             try
             {
                 messageId = await publisher.PostAsync(
-                    guild.GuildId, guild.EventChannelId!.Value, pokemonEvent, RsvpSummary.Empty, cancellationToken);
+                    guild.GuildId, guild.EventChannelId!.Value, pokemonEvent, RsvpSummary.Empty, RegistrationDetails.None, cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

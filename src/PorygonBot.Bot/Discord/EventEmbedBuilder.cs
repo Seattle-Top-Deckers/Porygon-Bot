@@ -19,8 +19,9 @@ public static class EventEmbedBuilder
     /// Version of the post layout from <see cref="BuildEmbed"/> and <see cref="BuildComponents"/>. Bump it whenever
     /// either changes so the next sync re-renders existing posts. 1: added the "Who's going?" button.
     /// 2: removed the PokéData link. 3: Going and Interested names on the post. 4: new colors.
+    /// 5: registration details, and "Play Pokémon Page" for the official link.
     /// </summary>
-    public const int LayoutVersion = 4;
+    public const int LayoutVersion = 5;
 
     /// <summary>Most names shown per status on the post; the rest are summed up as "+N more".</summary>
     public const int MaxInlineNames = 8;
@@ -38,8 +39,9 @@ public static class EventEmbedBuilder
     private static readonly Color OtherColor = new(0x87, 0x8D, 0x99);
     private static readonly Color CancelledColor = new(0x60, 0x60, 0x60);
 
-    public static Embed BuildEmbed(PokemonEvent ev, RsvpSummary rsvps)
+    public static Embed BuildEmbed(PokemonEvent ev, RsvpSummary rsvps, RegistrationDetails? registration = null)
     {
+        registration ??= RegistrationDetails.None;
         var removed = ev.Status == EventStatus.Removed;
         var cancelled = ev.Status == EventStatus.Cancelled;
         var typeLabel = TypeLabel(ev);
@@ -81,14 +83,27 @@ public static class EventEmbedBuilder
             description.AppendLine($"🏆 Pokémon {GameLabel(ev.Game)} {typeLabel}");
         }
 
+        var registrationFacts = new[]
+        {
+            registration.Status is { } registrationStatus ? RegistrationLabel(registrationStatus) : null,
+            registration.Capacity is { } capacity ? $"Max {capacity} players" : null,
+        };
+        var registrationLine = string.Join(" · ", registrationFacts.OfType<string>());
+        if (registrationLine.Length > 0) description.AppendLine($"📋 {registrationLine}");
+
         description.AppendLine();
         description.AppendLine(InlineAttendees("✅", rsvps.Going, "Going", rsvps.Attendees, RsvpStatus.Going));
         description.AppendLine(InlineAttendees("👀", rsvps.Interested, "Interested", rsvps.Attendees, RsvpStatus.Interested));
 
-        if (ev.RegistrationUrl is not null)
+        // A community event's own link is its event page. A PokéData event's own link is the official Play! Pokémon page.
+        var eventPageUrl = ev.IsCommunity ? ev.RegistrationUrl : registration.EventPageUrl;
+        var links = new List<string>();
+        if (eventPageUrl is not null) links.Add($"[Event Page]({eventPageUrl})");
+        if (!ev.IsCommunity && ev.RegistrationUrl is not null) links.Add($"[Play Pokémon Page]({ev.RegistrationUrl})");
+        if (links.Count > 0)
         {
             description.AppendLine();
-            description.AppendLine($"[Event page]({ev.RegistrationUrl})");
+            description.AppendLine(string.Join(" · ", links));
         }
 
         var embed = new EmbedBuilder()
@@ -98,7 +113,7 @@ public static class EventEmbedBuilder
             // Footers can't show mentions, so this is the member's name when they added the event.
             .WithFooter(ev.IsCommunity ? $"Added by @{ev.CreatedByName}" : SourceDisclaimer);
 
-        if (ev.RegistrationUrl is not null) embed.WithUrl(ev.RegistrationUrl);
+        if ((eventPageUrl ?? ev.RegistrationUrl) is { } titleUrl) embed.WithUrl(titleUrl);
 
         return embed.Build();
     }
@@ -286,6 +301,13 @@ public static class EventEmbedBuilder
         PokemonEventType.International => "International Championship",
         PokemonEventType.SpecialEvent => "Special Event",
         _ => "Event",
+    };
+
+    private static string? RegistrationLabel(RegistrationStatus status) => status switch
+    {
+        RegistrationStatus.Accepting => "Accepting Registrations",
+        RegistrationStatus.NotAccepting => "Not Accepting Registrations",
+        _ => null,
     };
 
     public static string StatusLabel(RsvpStatus status) => status switch

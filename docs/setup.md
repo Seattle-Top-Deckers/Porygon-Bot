@@ -172,13 +172,15 @@ Check it worked:
 - `/events upcoming` lists what has been posted. Add `type:Cups`, `type:Challenges` or `type:Community` to see only one kind.
 - **Who's going?** under a post, or `/events details`, lists who is Going and Interested.
 - `/events add` posts a community event (see below).
+- `/events edit` adds an event page, capacity or registration status to any posted event.
 - `/events near location:Seattle, WA` runs a live search (limited to one per user every 30 seconds).
 
 ### Community events
 
 `/events add`, `/events edit` and `/events cancel` let members post events that PokéData doesn't list. Everyone in the
-server can use them. Members can change only the events they added, unless they have **Manage Server**. The bot itself
-needs no extra permissions.
+server can use them. Members can change only the events they added, unless they have **Manage Server**. The exception is
+an event's link, capacity and registration status, which anyone can set on any posted event with `/events edit`. The bot
+itself needs no extra permissions.
 
 Discord can't restrict these separately from the other `/events` commands. Limiting `/events` under **Server Settings →
 Integrations** also hides `/events upcoming`, `mine`, `details` and `near`.

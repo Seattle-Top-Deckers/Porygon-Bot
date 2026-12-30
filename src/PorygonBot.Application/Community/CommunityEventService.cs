@@ -13,7 +13,8 @@ using PorygonBot.Domain;
 namespace PorygonBot.Application.Community;
 
 /// <summary>
-/// Adds, edits and cancels events that members enter by hand because PokéData doesn't list them. A community event
+/// Adds, edits and cancels events that members enter by hand because PokéData doesn't list them, and lets any member add
+/// registration details to any event posted in their server. A community event
 /// belongs to the server it was added in and is posted there straight away, whatever the server's area, type and
 /// look-ahead settings. From then on the normal sync maintains its post: date order, channel moves, RSVP closing and
 /// deletion after the event day. Callers should trigger a sync after a change so the channel is put in date order.
@@ -33,6 +34,9 @@ public class CommunityEventService(
     public static readonly TimeSpan PendingLifetime = TimeSpan.FromMinutes(15);
 
     public const string PendingExpiredError = "That event was already posted or cancelled, or you waited too long. Run `/events add` again if you still need it.";
+
+    private const string PickError = "Pick an event from the list that appears as you type.";
+    private const string LinkError = "The link must be a full web address starting with `https://`.";
 
     /// <summary>Posts a new event, unless it looks like one that is already posted: then the member must confirm.</summary>
     public async Task<CommunityEventResult> AddAsync(
@@ -106,8 +110,11 @@ public class CommunityEventService(
         return true;
     }
 
-    /// <summary>Changes the given fields and redraws the post.</summary>
-    /// <param name="canManageAll">The member may change events that others added.</param>
+    /// <summary>
+    /// Changes the given fields and redraws the post. Anyone may change the link, capacity and registration status of any
+    /// event. The other fields can only be changed on community events, by the member who added it or a manager.
+    /// </summary>
+    /// <param name="canManageAll">The member may change every field of events that others added.</param>
     public async Task<CommunityEventResult> EditAsync(
         ulong guildId, ulong userId, bool canManageAll, Guid eventId, CommunityEventInput input, CancellationToken cancellationToken = default)
     {
@@ -115,8 +122,47 @@ public class CommunityEventService(
 
         using var editLock = await AcquireAsync(guildId, cancellationToken);
 
-        var (message, error) = await GetEditableAsync(guildId, userId, canManageAll, eventId, cancellationToken);
+        var (message, error) = await GetPostedAsync(guildId, eventId, cancellationToken);
         if (message is null) return CommunityEventResult.Fail(error!);
+
+        if (!input.IsRegistrationOnly)
+        {
+            if (!message.Event.IsCommunity)
+            {
+                return CommunityEventResult.Fail(
+                    "Only `link`, `capacity` and `registration` can be changed on this event. The rest comes from PokéData.");
+            }
+
+            if (!canManageAll && message.Event.CreatedByUserId != userId)
+            {
+                return CommunityEventResult.Fail(
+                    "Only the person who added this event, or someone with Manage Server, can change that. " +
+                    "Anyone can change `link`, `capacity` and `registration`.");
+            }
+        }
+
+        if (input.Capacity is { } capacity) message.RegistrationCapacity = capacity > 0 ? capacity : null;
+        if (input.Registration is { } registration)
+        {
+            message.RegistrationStatus = registration == RegistrationStatus.Unknown ? null : registration;
+        }
+
+        if (!message.Event.IsCommunity)
+        {
+            // Not on the event: that is shared with other servers, and the next PokéData refresh would overwrite it.
+            if (input.Link is not null)
+            {
+                if (!TryReadLink(input.Link, out var link))
+                {
+                    db.ChangeTracker.Clear();
+                    return CommunityEventResult.Fail(LinkError);
+                }
+
+                message.EventPageUrl = link;
+            }
+
+            return await SaveAndRedrawAsync(message, new Applied(), "edited", userId, cancellationToken);
+        }
 
         var guild = await GetGuildAsync(guildId, cancellationToken);
         var applied = await ApplyAsync(message.Event, input, guild, cancellationToken);
@@ -137,24 +183,42 @@ public class CommunityEventService(
     {
         using var editLock = await AcquireAsync(guildId, cancellationToken);
 
-        var (message, error) = await GetEditableAsync(guildId, userId, canManageAll, eventId, cancellationToken);
+        var (message, error) = await GetPostedAsync(guildId, eventId, cancellationToken);
         if (message is null) return CommunityEventResult.Fail(error!);
+        if (!message.Event.IsCommunity) return CommunityEventResult.Fail(PickError);
+        if (!canManageAll && message.Event.CreatedByUserId != userId)
+        {
+            return CommunityEventResult.Fail("Only the person who added this event, or someone with Manage Server, can cancel it.");
+        }
 
         message.Event.Status = EventStatus.Cancelled;
         return await SaveAndRedrawAsync(message, new Applied(), "cancelled", userId, cancellationToken);
     }
 
-    /// <summary>Community events the member can edit or cancel, soonest first, filtered by name or venue.</summary>
-    public async Task<IReadOnlyList<PokemonEvent>> GetEditableAsync(
-        ulong guildId, ulong userId, bool canManageAll, string? text, int limit, CancellationToken cancellationToken = default)
-    {
-        var events = await db.GuildEventMessages
+    /// <summary>
+    /// Events whose details any member can edit: every event with a post in the server that isn't cancelled, soonest
+    /// first, filtered by name, venue or city.
+    /// </summary>
+    public Task<IReadOnlyList<PokemonEvent>> GetEditableAsync(
+        ulong guildId, string? text, int limit, CancellationToken cancellationToken = default) =>
+        SearchAsync(Posted(guildId), text, limit, cancellationToken);
+
+    /// <summary>Community events the member can cancel, soonest first, filtered by name, venue or city.</summary>
+    public Task<IReadOnlyList<PokemonEvent>> GetCancellableAsync(
+        ulong guildId, ulong userId, bool canManageAll, string? text, int limit, CancellationToken cancellationToken = default) =>
+        SearchAsync(
+            Posted(guildId).Where(m => m.Event.OwnerGuildId == guildId && (canManageAll || m.Event.CreatedByUserId == userId)),
+            text, limit, cancellationToken);
+
+    private IQueryable<GuildEventMessage> Posted(ulong guildId) =>
+        db.GuildEventMessages
             .AsNoTracking()
-            .Where(m => m.GuildId == guildId
-                        && m.DeletedAt == null
-                        && m.Event.OwnerGuildId == guildId
-                        && m.Event.Status == EventStatus.Active
-                        && (canManageAll || m.Event.CreatedByUserId == userId))
+            .Where(m => m.GuildId == guildId && m.DeletedAt == null && m.Event.Status != EventStatus.Cancelled);
+
+    private static async Task<IReadOnlyList<PokemonEvent>> SearchAsync(
+        IQueryable<GuildEventMessage> messages, string? text, int limit, CancellationToken cancellationToken)
+    {
+        var events = await messages
             .Select(m => m.Event)
             .OrderBy(e => e.StartDateTime)
             .ToListAsync(cancellationToken);
@@ -162,25 +226,20 @@ public class CommunityEventService(
         var search = text?.Trim() ?? "";
         return events
             .Where(e => e.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
-                        || e.VenueName?.Contains(search, StringComparison.OrdinalIgnoreCase) == true)
+                        || e.VenueName?.Contains(search, StringComparison.OrdinalIgnoreCase) == true
+                        || e.City?.Contains(search, StringComparison.OrdinalIgnoreCase) == true)
             .Take(limit)
             .ToList();
     }
 
-    private async Task<(GuildEventMessage? Message, string? Error)> GetEditableAsync(
-        ulong guildId, ulong userId, bool canManageAll, Guid eventId, CancellationToken cancellationToken)
+    private async Task<(GuildEventMessage? Message, string? Error)> GetPostedAsync(
+        ulong guildId, Guid eventId, CancellationToken cancellationToken)
     {
         var message = await db.GuildEventMessages
             .Include(m => m.Event)
-            .SingleOrDefaultAsync(
-                m => m.GuildId == guildId && m.EventId == eventId && m.Event.OwnerGuildId == guildId, cancellationToken);
+            .SingleOrDefaultAsync(m => m.GuildId == guildId && m.EventId == eventId, cancellationToken);
 
-        if (message is null) return (null, "Pick an event from the list that appears as you type.");
-        if (!canManageAll && message.Event.CreatedByUserId != userId)
-        {
-            return (null, "Only the person who added this event, or someone with Manage Server, can change it.");
-        }
-
+        if (message is null) return (null, PickError);
         if (message.Event.Status == EventStatus.Cancelled) return (null, "This event is already cancelled.");
         if (message.DeletedAt is not null) return (null, "This event is over and its post was deleted.");
         return (message, null);
@@ -204,18 +263,7 @@ public class CommunityEventService(
 
         if (input.Link is not null)
         {
-            var text = Optional(input.Link);
-            string? link = null;
-            if (text is not null)
-            {
-                if (!CommunityEventText.TryParseLink(text, out var parsed))
-                {
-                    return new Applied("The link must be a full web address starting with `https://`.");
-                }
-
-                link = parsed;
-            }
-
+            if (!TryReadLink(input.Link, out var link)) return new Applied(LinkError);
             ev.RegistrationUrl = link;
         }
 
@@ -345,6 +393,7 @@ public class CommunityEventService(
 
         var match = posted.FirstOrDefault(m =>
             CommunityEventText.SameLink(m.Event.RegistrationUrl, ev.RegistrationUrl)
+            || CommunityEventText.SameLink(m.EventPageUrl, ev.RegistrationUrl)
             || (m.Event.GetLocalStart().Date == date
                 && (CommunityEventText.CloselyMatches(m.Event.Name, ev.Name)
                     || CommunityEventText.CloselyMatches(m.Event.VenueName, ev.VenueName))));
@@ -374,7 +423,7 @@ public class CommunityEventService(
         // Post first: an event that can't be posted is not saved, so the member can simply try again.
         try
         {
-            message.MessageId = await publisher.PostAsync(guild.GuildId, channelId, ev, RsvpSummary.Empty, cancellationToken);
+            message.MessageId = await publisher.PostAsync(guild.GuildId, channelId, ev, RsvpSummary.Empty, message.GetRegistration(), cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -417,10 +466,13 @@ public class CommunityEventService(
         GuildEventMessage message, Applied applied, string action, ulong userId, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow().UtcDateTime;
-        message.Event.LastModifiedAt = now;
+        if (message.Event.IsCommunity) message.Event.LastModifiedAt = now;
+
+        // Counts as never rendered until it is redrawn below, so if that fails the next sync redraws it.
+        message.LastUpdatedAt = DateTime.MinValue;
         await db.SaveChangesAsync(cancellationToken);
         logger.LogInformation(
-            "Community event {EventId} {Action} by user {UserId} in guild {GuildId}", message.EventId, action, userId, message.GuildId);
+            "Event {EventId} {Action} by user {UserId} in guild {GuildId}", message.EventId, action, userId, message.GuildId);
 
         using var postLock = await locks.AcquireEventPostsAsync(message.GuildId, cancellationToken);
 
@@ -428,8 +480,7 @@ public class CommunityEventService(
         var post = await db.GetCurrentPostAsync(message.Id, cancellationToken);
         if (post is not null)
         {
-            message.ChannelId = post.ChannelId;
-            message.MessageId = post.MessageId;
+            post.CopyTo(message);
             try
             {
                 var summary = await rsvps.GetSummaryAsync(message.EventId, message.GuildId, cancellationToken);
@@ -437,8 +488,7 @@ public class CommunityEventService(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // LastUpdatedAt stays behind LastModifiedAt, so the next sync redraws the post.
-                logger.LogError(ex, "Failed to update message {MessageId} for community event {EventId}", message.MessageId, message.EventId);
+                logger.LogError(ex, "Failed to update message {MessageId} for event {EventId}", message.MessageId, message.EventId);
                 return await SucceedAsync(CommunityEventOutcome.SavedButNotRedrawn, message, applied, cancellationToken);
             }
 
@@ -500,6 +550,17 @@ public class CommunityEventService(
         cache.TryGetValue(new PendingKey(pendingId), out Pending? pending) && pending!.GuildId == guildId && pending.UserId == userId
             ? pending
             : null;
+
+    /// <summary>Reads a typed link. Blank or "none" is valid and gives null.</summary>
+    private static bool TryReadLink(string text, out string? link)
+    {
+        link = null;
+        if (Optional(text) is not { } typed) return true;
+        if (!CommunityEventText.TryParseLink(typed, out var parsed)) return false;
+
+        link = parsed;
+        return true;
+    }
 
     /// <summary>Trims, and turns blank or "none" into null.</summary>
     private static string? Optional(string text)

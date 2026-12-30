@@ -115,6 +115,12 @@ public class CompositionTests
         Assert.Empty(module.Preconditions);
         Assert.All(module.SlashCommands, c => Assert.Empty(c.Preconditions));
 
+        var edit = module.SlashCommands.Single(c => c.Name == "edit");
+        Assert.Equal(["event"], edit.Parameters.Where(p => p.IsRequired).Select(p => p.Name));
+        Assert.Equal(["link", "capacity", "registration"], edit.Parameters.Skip(1).Take(3).Select(p => p.Name));
+        Assert.All(edit.Parameters, p => Assert.True(p.Description.Length <= 100));
+        Assert.All(module.SlashCommands, c => Assert.True(c.Description.Length <= 100));
+
         var add = module.SlashCommands.Single(c => c.Name == "add");
         Assert.Equal(["name", "category", "date", "time", "venue"], add.Parameters.Where(p => p.IsRequired).Select(p => p.Name));
         Assert.All(add.Parameters, p => Assert.True(p.Description.Length <= 100));

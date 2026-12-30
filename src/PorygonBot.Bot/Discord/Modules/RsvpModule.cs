@@ -75,7 +75,7 @@ public sealed class RsvpModule(
         // Refresh counts on the original post, then confirm privately to the user.
         await Component.UpdateAsync(m =>
         {
-            m.Embed = EventEmbedBuilder.BuildEmbed(result.Event!, result.Summary!);
+            m.Embed = EventEmbedBuilder.BuildEmbed(result.Event!, result.Summary!, result.Message!.GetRegistration());
             m.Components = EventEmbedBuilder.BuildComponents(result.Event!, clock.GetUtcNow().UtcDateTime);
         });
 

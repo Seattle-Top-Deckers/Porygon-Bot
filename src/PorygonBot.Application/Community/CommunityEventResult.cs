@@ -4,7 +4,7 @@ using PorygonBot.Domain;
 namespace PorygonBot.Application.Community;
 
 /// <summary>
-/// What a member typed for a community event. When adding, the first five are required. When editing, null keeps the
+/// What a member typed for an event. When adding, the first five are required. When editing, null keeps the
 /// current value, and <see cref="ClearValue"/> clears an optional text.
 /// </summary>
 public sealed record CommunityEventInput
@@ -27,6 +27,18 @@ public sealed record CommunityEventInput
     public string? EntryFee { get; init; }
     public string? Prizes { get; init; }
     public string? Details { get; init; }
+
+    /// <summary>Most players who can register. 0 clears it. Editing only.</summary>
+    public int? Capacity { get; init; }
+
+    /// <summary><see cref="RegistrationStatus.Unknown"/> clears it. Editing only.</summary>
+    public RegistrationStatus? Registration { get; init; }
+
+    /// <summary>
+    /// Only <see cref="Link"/>, <see cref="Capacity"/> and <see cref="Registration"/> are given: the details any member
+    /// may change, on any event.
+    /// </summary>
+    public bool IsRegistrationOnly => this with { Link = null, Capacity = null, Registration = null } == new CommunityEventInput();
 }
 
 public enum CommunityEventOutcome

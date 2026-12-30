@@ -178,8 +178,7 @@ public class GuildMemberService(
             // A reorder or a channel change may have moved the event to another post since the rows were loaded.
             var currentPost = await db.GetCurrentPostAsync(message.Id, cancellationToken);
             if (currentPost is null) continue;
-            message.ChannelId = currentPost.ChannelId;
-            message.MessageId = currentPost.MessageId;
+            currentPost.CopyTo(message);
 
             try
             {

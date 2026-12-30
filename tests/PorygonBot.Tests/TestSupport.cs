@@ -125,27 +125,35 @@ public sealed class FakePublisher : IEventMessagePublisher
     /// <summary>The RSVPs each message was first posted with.</summary>
     public Dictionary<ulong, RsvpSummary> PostedRsvps { get; } = [];
 
+    /// <summary>The registration details each event was last posted or redrawn with.</summary>
+    public Dictionary<Guid, RegistrationDetails> Drawn { get; } = [];
+
+    /// <summary>Runs at the start of every <see cref="UpdateAsync"/>.</summary>
+    public Func<Guid, Task>? OnUpdate { get; set; }
+
     /// <summary>When set, <see cref="PostAsync"/> throws it.</summary>
     public Exception? PostFailure { get; set; }
 
     /// <summary>When set, <see cref="UpdateAsync"/> throws it.</summary>
     public Exception? UpdateFailure { get; set; }
 
-    public Task<ulong> PostAsync(ulong guildId, ulong channelId, PokemonEvent pokemonEvent, RsvpSummary rsvps, CancellationToken cancellationToken = default)
+    public Task<ulong> PostAsync(ulong guildId, ulong channelId, PokemonEvent pokemonEvent, RsvpSummary rsvps, RegistrationDetails registration, CancellationToken cancellationToken = default)
     {
         if (PostFailure is not null) throw PostFailure;
 
         var id = _nextMessageId++;
         Posts.Add((guildId, channelId, pokemonEvent.Id, id));
         PostedRsvps[id] = rsvps;
+        Drawn[pokemonEvent.Id] = registration;
         return Task.FromResult(id);
     }
 
-    public Task UpdateAsync(GuildEventMessage message, PokemonEvent pokemonEvent, RsvpSummary rsvps, CancellationToken cancellationToken = default)
+    public async Task UpdateAsync(GuildEventMessage message, PokemonEvent pokemonEvent, RsvpSummary rsvps, CancellationToken cancellationToken = default)
     {
         if (UpdateFailure is not null) throw UpdateFailure;
+        if (OnUpdate is not null) await OnUpdate(pokemonEvent.Id);
         Updates.Add((message.MessageId, pokemonEvent.Id, pokemonEvent.Status, rsvps, message.ChannelId));
-        return Task.CompletedTask;
+        Drawn[pokemonEvent.Id] = message.GetRegistration();
     }
 
     public List<ulong> Deletes { get; } = [];

@@ -16,7 +16,7 @@ If this document and the model ever disagree, `AppDbContextModelSnapshot.cs` is 
 | [`Events`](#events) | Event from a source (the shared event cache), or added by hand | `EventCacheRefreshWorker` after each PokéData refresh; `/events add`, `edit` and `cancel` |
 | [`DatasetSyncStates`](#datasetsyncstates) | Upstream dataset, e.g. `country:US` | `EventCacheRefreshWorker` |
 | [`GuildConfigurations`](#guildconfigurations) | Discord server | `/eventbot configure`, `EventSyncWorker` (`LastSyncedAt`) |
-| [`GuildEventMessages`](#guildeventmessages) | Event posted in a server | `EventSyncWorker`; `/events add`, `edit` and `cancel` |
+| [`GuildEventMessages`](#guildeventmessages) | Event posted in a server, with the registration details its members added | `EventSyncWorker`; `/events add`, `edit` and `cancel` |
 | [`EventRsvps`](#eventrsvps) | User's RSVP to an event in a server | RSVP buttons; removed for upcoming events when the member leaves |
 | [`GuildMembers`](#guildmembers) | Member who has RSVPed in a server | RSVP buttons, Discord member events, member catch-up on connect |
 | `__EFMigrationsHistory` | Applied migration | EF Core |
@@ -155,10 +155,13 @@ twice, and how it finds a post to edit when the event changes.
 | `ChannelId` | INTEGER | no | Channel the message is in. If it differs from `GuildConfigurations.EventChannelId`, the next sync moves the post to the configured channel and updates this row. |
 | `MessageId` | INTEGER | no | Discord message ID |
 | `CreatedAt` | TEXT (UTC) | no | When the message was posted |
-| `LastUpdatedAt` | TEXT (UTC) | no | When the message was last rendered. If `Events.LastModifiedAt` is later, the post is edited. |
-| `LayoutVersion` | INTEGER | no | Post layout version (`EventEmbedBuilder.LayoutVersion`) the message was last rendered with. Posts below the current version are edited on the next sync. `0` for posts made before this column existed; `1` added the "Who's going?" button; `2` removed the PokéData link; `3` added Going and Interested names to the post; `4` changed the colors. |
+| `LastUpdatedAt` | TEXT (UTC) | no | When the message was last rendered. If `Events.LastModifiedAt` is later, the post is edited. `0001-01-01` while a redraw is pending, which has the same effect. |
+| `LayoutVersion` | INTEGER | no | Post layout version (`EventEmbedBuilder.LayoutVersion`) the message was last rendered with. Posts below the current version are edited on the next sync. `0` for posts made before this column existed; `1` added the "Who's going?" button; `2` removed the PokéData link; `3` added Going and Interested names to the post; `4` changed the colors; `5` added registration details and renamed the official link. |
 | `DeletedAt` | TEXT (UTC) | yes | When the bot deleted the post after the event day, or found it already deleted. Deleted posts are never edited again. |
 | `DeleteAttempts` | INTEGER | no | Failed attempts to delete the post. The bot stops trying after 5 (`EventSyncService.MaxDeleteAttempts`). Reset to 0 when the post is moved to a new channel. |
+| `EventPageUrl` | TEXT(512) | yes | PokéData events: the organizer's page, added by a member. Community events use `Events.RegistrationUrl` instead. |
+| `RegistrationCapacity` | INTEGER | yes | Most players who can register, added by a member |
+| `RegistrationStatus` | TEXT(16) | yes | `Accepting` or `NotAccepting`, added by a member. Null when nobody has said. |
 
 Indexes:
 
@@ -217,6 +220,7 @@ Created by EF Core. One row per applied migration (`MigrationId`, `ProductVersio
 | `20261211213956_AttendeeLists` | Added `GuildMembers` and `GuildEventMessages.LayoutVersion` |
 | `20261211223905_PostCleanup` | Added `GuildEventMessages.DeletedAt` and `GuildEventMessages.DeleteAttempts` |
 | `20261230064551_CommunityEvents` | Added `OwnerGuildId`, `CreatedByUserId`, `CreatedByName`, `Category`, `Format`, `EntryFee`, `Prizes` and `Details` to `Events` |
+| `20261230070651_RegistrationDetails` | Added `EventPageUrl`, `RegistrationCapacity` and `RegistrationStatus` to `GuildEventMessages` |
 
 Do not edit this table by hand.
 

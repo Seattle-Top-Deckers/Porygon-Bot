@@ -13,13 +13,14 @@ public sealed class DiscordEventPublisher(DiscordSocketClient client, DiscordRea
     public int LayoutVersion => EventEmbedBuilder.LayoutVersion;
 
     public async Task<ulong> PostAsync(
-        ulong guildId, ulong channelId, PokemonEvent pokemonEvent, RsvpSummary rsvps, CancellationToken cancellationToken = default)
+        ulong guildId, ulong channelId, PokemonEvent pokemonEvent, RsvpSummary rsvps, RegistrationDetails registration,
+        CancellationToken cancellationToken = default)
     {
         var channel = await GetChannelAsync(guildId, channelId, cancellationToken)
                       ?? throw new InvalidOperationException($"Channel {channelId} in guild {guildId} does not exist.");
 
         var message = await channel.SendMessageAsync(
-            embed: EventEmbedBuilder.BuildEmbed(pokemonEvent, rsvps),
+            embed: EventEmbedBuilder.BuildEmbed(pokemonEvent, rsvps, registration),
             components: EventEmbedBuilder.BuildComponents(pokemonEvent, clock.GetUtcNow().UtcDateTime),
             allowedMentions: AllowedMentions.None,
             options: new RequestOptions { CancelToken = cancellationToken });
@@ -35,7 +36,7 @@ public sealed class DiscordEventPublisher(DiscordSocketClient client, DiscordRea
 
         await channel.ModifyMessageAsync(message.MessageId, m =>
         {
-            m.Embed = EventEmbedBuilder.BuildEmbed(pokemonEvent, rsvps);
+            m.Embed = EventEmbedBuilder.BuildEmbed(pokemonEvent, rsvps, message.GetRegistration());
             m.Components = EventEmbedBuilder.BuildComponents(pokemonEvent, clock.GetUtcNow().UtcDateTime);
         }, new RequestOptions { CancelToken = cancellationToken });
     }

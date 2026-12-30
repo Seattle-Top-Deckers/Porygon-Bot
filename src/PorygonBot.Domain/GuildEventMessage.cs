@@ -30,4 +30,26 @@ public class GuildEventMessage
 
     /// <summary>Failed attempts to delete the post. The bot stops trying after a few.</summary>
     public int DeleteAttempts { get; set; }
+
+    // Registration details that members add with /events edit. They live here, not on the event, because PokéData events
+    // are shared by every server and are overwritten by each refresh.
+
+    /// <summary>
+    /// The organizer's own page for a PokéData event, shown next to the official one. Community events keep their link
+    /// in <see cref="PokemonEvent.RegistrationUrl"/> instead.
+    /// </summary>
+    public string? EventPageUrl { get; set; }
+
+    /// <summary>Most players who can register.</summary>
+    public int? RegistrationCapacity { get; set; }
+
+    public RegistrationStatus? RegistrationStatus { get; set; }
+
+    public RegistrationDetails GetRegistration() => new(EventPageUrl, RegistrationCapacity, RegistrationStatus);
+}
+
+/// <summary>What members of one server added about registering for an event. Null means nobody has said.</summary>
+public sealed record RegistrationDetails(string? EventPageUrl = null, int? Capacity = null, RegistrationStatus? Status = null)
+{
+    public static readonly RegistrationDetails None = new();
 }

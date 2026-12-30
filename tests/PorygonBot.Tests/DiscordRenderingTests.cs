@@ -95,12 +95,37 @@ public class DiscordRenderingTests
     }
 
     [Fact]
-    public void Embed_links_the_event_page_but_not_pokedata()
+    public void Embed_links_the_official_page_but_not_pokedata()
     {
         var embed = EventEmbedBuilder.BuildEmbed(Event(), RsvpSummary.Empty);
 
-        Assert.Contains($"[Event page]({Event().RegistrationUrl})", embed.Description);
+        Assert.Contains($"[Play Pokémon Page]({Event().RegistrationUrl})", embed.Description);
         Assert.DoesNotContain("pokedata.ovh", embed.Description);
+        Assert.DoesNotContain("[Event Page]", embed.Description);
+        Assert.DoesNotContain("📋", embed.Description);
+    }
+
+    [Fact]
+    public void Registration_details_show_next_to_the_official_link()
+    {
+        var embed = EventEmbedBuilder.BuildEmbed(Event(), RsvpSummary.Empty,
+            new RegistrationDetails("https://example.com/cup", 64, RegistrationStatus.Accepting));
+
+        Assert.Contains("📋 Accepting Registrations · Max 64 players", embed.Description);
+        Assert.Contains(
+            $"[Event Page](https://example.com/cup) · [Play Pokémon Page]({Event().RegistrationUrl})", embed.Description);
+        Assert.Equal("https://example.com/cup", embed.Url);
+    }
+
+    [Theory]
+    [InlineData(null, RegistrationStatus.NotAccepting, "📋 Not Accepting Registrations")]
+    [InlineData(32, null, "📋 Max 32 players")]
+    public void Registration_line_shows_only_what_is_known(int? capacity, RegistrationStatus? status, string expected)
+    {
+        var lines = EventEmbedBuilder.BuildEmbed(Community(), RsvpSummary.Empty, new RegistrationDetails(null, capacity, status))
+            .Description.ReplaceLineEndings("\n").Split('\n');
+
+        Assert.Contains(expected, lines);
     }
 
     [Fact]
@@ -195,7 +220,7 @@ public class DiscordRenderingTests
         Assert.Contains("🏆 Tournament · Retro · $2,000 pool", embed.Description);
         Assert.Contains("Entry: $30", embed.Description);
         Assert.Contains("Max 64 players", embed.Description);
-        Assert.Contains("[Event page](https://example.com/2k)", embed.Description);
+        Assert.Contains("[Event Page](https://example.com/2k)", embed.Description);
         Assert.Equal("Added by @Ash", embed.Footer?.Text);
     }
 

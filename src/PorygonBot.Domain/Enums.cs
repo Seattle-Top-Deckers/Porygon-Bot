@@ -58,6 +58,15 @@ public enum EventStatus
     Cancelled,
 }
 
+/// <summary>Whether an event still takes registrations, as members report it.</summary>
+public enum RegistrationStatus
+{
+    /// <summary>Clears an earlier answer. Stored as null, never as this value.</summary>
+    Unknown,
+    Accepting,
+    NotAccepting,
+}
+
 public enum RsvpStatus
 {
     Interested,

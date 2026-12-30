@@ -18,8 +18,10 @@ public interface IEventMessagePublisher
         ulong channelId,
         PokemonEvent pokemonEvent,
         RsvpSummary rsvps,
+        RegistrationDetails registration,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Redraws the post, with the registration details on <paramref name="message"/>.</summary>
     Task UpdateAsync(
         GuildEventMessage message,
         PokemonEvent pokemonEvent,

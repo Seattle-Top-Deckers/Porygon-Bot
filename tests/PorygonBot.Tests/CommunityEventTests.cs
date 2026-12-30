@@ -309,23 +309,175 @@ public sealed class CommunityEventTests : IDisposable
 
         Assert.Contains("Only the person", (await EditAsync(id, change, SomeoneElse)).Error);
         Assert.Contains("Only the person", (await CancelAsync(id, SomeoneElse)).Error);
-        Assert.Empty(await WithServiceAsync(s => s.GetEditableAsync(RadiusGuild, SomeoneElse, false, null, 25)));
-        Assert.Empty(await WithServiceAsync(s => s.GetEditableAsync(TestHarness.GuildId, Author, true, null, 25)));
+        Assert.Empty(await WithServiceAsync(s => s.GetCancellableAsync(RadiusGuild, SomeoneElse, false, null, 25)));
+        Assert.Empty(await WithServiceAsync(s => s.GetCancellableAsync(TestHarness.GuildId, Author, true, null, 25)));
         Assert.NotNull((await WithServiceAsync(s => s.CancelAsync(TestHarness.GuildId, Author, true, id))).Error);
 
-        Assert.Single(await WithServiceAsync(s => s.GetEditableAsync(RadiusGuild, SomeoneElse, true, "emerald", 25)));
+        Assert.Single(await WithServiceAsync(s => s.GetCancellableAsync(RadiusGuild, SomeoneElse, true, "emerald", 25)));
         Assert.Equal(CommunityEventOutcome.Succeeded, (await EditAsync(id, change, SomeoneElse, canManageAll: true)).Outcome);
     }
 
     [Fact]
-    public async Task PokeData_events_cannot_be_edited_or_cancelled()
+    public async Task PokeData_events_cannot_be_cancelled_or_have_source_fields_edited()
+    {
+        var id = await PostPokeDataEventAsync();
+
+        var edit = await EditPokeDataAsync(id, new CommunityEventInput { Name = "New", Capacity = 64 });
+        Assert.Contains("comes from PokéData", edit.Error);
+        Assert.Empty(_h.Publisher.Updates);
+        Assert.Empty(await WithServiceAsync(s => s.GetCancellableAsync(TestHarness.GuildId, Author, true, null, 25)));
+        Assert.NotNull((await WithServiceAsync(s => s.CancelAsync(TestHarness.GuildId, Author, true, id))).Error);
+        Assert.Equal(EventStatus.Active, (await StoredAsync(id)).Status);
+    }
+
+    private async Task<Guid> PostPokeDataEventAsync()
     {
         _h.Provider.Events = [_h.SourceEvent("26-10-000001")];
         await _h.SyncAsync();
-        var id = (await _h.GetEventAsync("26-10-000001")).Id;
+        return (await _h.GetEventAsync("26-10-000001")).Id;
+    }
 
-        Assert.NotNull((await WithServiceAsync(s => s.CancelAsync(TestHarness.GuildId, Author, true, id))).Error);
-        Assert.Equal(EventStatus.Active, (await StoredAsync(id)).Status);
+    private Task<CommunityEventResult> EditPokeDataAsync(Guid id, CommunityEventInput input, ulong guildId = TestHarness.GuildId) =>
+        WithServiceAsync(s => s.EditAsync(guildId, SomeoneElse, false, id, input));
+
+    private static readonly CommunityEventInput Registration = new()
+    {
+        Link = "https://example.com/cup",
+        Capacity = 64,
+        Registration = RegistrationStatus.Accepting,
+    };
+
+    private static readonly RegistrationDetails Expected = new("https://example.com/cup", 64, RegistrationStatus.Accepting);
+
+    [Fact]
+    public async Task Anyone_can_add_registration_details_to_a_pokedata_event_and_refreshes_keep_them()
+    {
+        var id = await PostPokeDataEventAsync();
+        var officialLink = (await StoredAsync(id)).RegistrationUrl;
+        Assert.Equal(id, Assert.Single(await WithServiceAsync(s => s.GetEditableAsync(TestHarness.GuildId, null, 25))).Id);
+
+        var result = await EditPokeDataAsync(id, Registration);
+
+        Assert.Equal(CommunityEventOutcome.Succeeded, result.Outcome);
+        Assert.Equal(Expected, result.Listing!.Message.GetRegistration());
+        Assert.Equal(Expected, _h.Publisher.Drawn[id]);
+
+        await _h.RefreshAsync();
+        await _h.GuildSyncAsync();
+        Assert.Single(_h.Publisher.Updates); // already drawn
+        Assert.Equal(officialLink, (await StoredAsync(id)).RegistrationUrl);
+        await using var db = _h.Database.CreateContext();
+        Assert.Equal(Expected, (await db.GuildEventMessages.SingleAsync(m => m.EventId == id)).GetRegistration());
+    }
+
+    [Fact]
+    public async Task Registration_details_stay_in_the_server_they_were_added_in()
+    {
+        const ulong otherGuild = 444;
+        _h.AddGuild(otherGuild, g => g.Regions = ["Texas"]);
+        var id = await PostPokeDataEventAsync();
+
+        await EditPokeDataAsync(id, Registration);
+        await _h.GuildSyncAsync();
+
+        Assert.Single(_h.Publisher.Updates);
+        await using var db = _h.Database.CreateContext();
+        var other = await db.GuildEventMessages.SingleAsync(m => m.EventId == id && m.GuildId == otherGuild);
+        Assert.Equal(RegistrationDetails.None, other.GetRegistration());
+        Assert.NotNull((await EditPokeDataAsync(id, Registration, guildId: 555)).Error); // never posted there
+    }
+
+    [Fact]
+    public async Task Registration_details_change_one_at_a_time_and_can_be_cleared()
+    {
+        var id = await PostPokeDataEventAsync();
+        await EditPokeDataAsync(id, Registration);
+
+        await EditPokeDataAsync(id, new CommunityEventInput { Registration = RegistrationStatus.NotAccepting });
+        Assert.Equal(Expected with { Status = RegistrationStatus.NotAccepting }, _h.Publisher.Drawn[id]);
+
+        Assert.Contains("https://", (await EditPokeDataAsync(id, new CommunityEventInput { Link = "example.com", Capacity = 8 })).Error);
+        await EditPokeDataAsync(id, new CommunityEventInput { Link = "none", Capacity = 0, Registration = RegistrationStatus.Unknown });
+        Assert.Equal(RegistrationDetails.None, _h.Publisher.Drawn[id]);
+    }
+
+    [Fact]
+    public async Task Anyone_can_add_registration_details_to_someone_elses_community_event_but_nothing_else()
+    {
+        var id = (await AddAsync()).Listing!.Event.Id;
+
+        Assert.Equal(CommunityEventOutcome.Succeeded, (await EditAsync(id, Registration, SomeoneElse)).Outcome);
+        Assert.Contains("Only the person", (await EditAsync(id, Registration with { Prizes = "$1" }, SomeoneElse)).Error);
+
+        Assert.Equal("https://example.com/cup", (await StoredAsync(id)).RegistrationUrl);
+        Assert.Equal(Expected with { EventPageUrl = null }, _h.Publisher.Drawn[id]);
+    }
+
+    [Fact]
+    public async Task Registration_details_that_discord_refuses_are_drawn_by_the_next_sync()
+    {
+        var id = await PostPokeDataEventAsync();
+        _h.Publisher.UpdateFailure = new InvalidOperationException("down");
+        Assert.Equal(CommunityEventOutcome.SavedButNotRedrawn, (await EditPokeDataAsync(id, Registration)).Outcome);
+
+        _h.Publisher.UpdateFailure = null;
+        await _h.GuildSyncAsync();
+
+        Assert.Equal(Expected, _h.Publisher.Drawn[id]);
+    }
+
+    [Fact]
+    public async Task Registration_details_move_with_the_post_to_a_new_channel()
+    {
+        var id = await PostPokeDataEventAsync();
+        await EditPokeDataAsync(id, Registration);
+        await using (var db = _h.Database.CreateContext())
+        {
+            (await db.GuildConfigurations.SingleAsync(g => g.GuildId == TestHarness.GuildId)).EventChannelId = 999;
+            await db.SaveChangesAsync();
+        }
+
+        _h.Publisher.Drawn.Clear();
+        await _h.GuildSyncAsync();
+
+        Assert.Equal(999UL, _h.Publisher.Posts[^1].ChannelId);
+        Assert.Equal(Expected, _h.Publisher.Drawn[id]);
+    }
+
+    [Fact]
+    public async Task Sync_that_started_before_an_edit_does_not_draw_over_it()
+    {
+        _h.Provider.Events = [_h.SourceEvent("26-10-000001"), _h.SourceEvent("26-10-000002")];
+        await _h.SyncAsync();
+        var ids = new[] { (await _h.GetEventAsync("26-10-000001")).Id, (await _h.GetEventAsync("26-10-000002")).Id };
+
+        // The sync has loaded both posts and is drawing the first when a member's edit to the other is saved.
+        Guid? edited = null;
+        _h.Publisher.LayoutVersion++;
+        _h.Publisher.OnUpdate = async drawing =>
+        {
+            if (edited is not null) return;
+            edited = ids.Single(i => i != drawing);
+            await using var db = _h.Database.CreateContext();
+            (await db.GuildEventMessages.SingleAsync(m => m.EventId == edited)).RegistrationCapacity = 64;
+            await db.SaveChangesAsync();
+        };
+        await _h.GuildSyncAsync();
+
+        Assert.Equal(64, _h.Publisher.Drawn[edited!.Value].Capacity);
+    }
+
+    [Fact]
+    public async Task Adding_an_event_whose_link_is_already_on_a_pokedata_event_warns()
+    {
+        var id = await PostPokeDataEventAsync();
+        await EditPokeDataAsync(id, Registration);
+        _geocoder.Location = new GeocodedLocation(32.78, -96.8, "Dallas");
+
+        var result = await AddAsync(Input() with { Address = "Dallas", Link = "https://example.com/cup/" }, TestHarness.GuildId);
+
+        Assert.Equal(CommunityEventOutcome.LooksLikeDuplicate, result.Outcome);
+        Assert.Equal(id, result.Duplicate!.Event.Id);
     }
 
     [Fact]
