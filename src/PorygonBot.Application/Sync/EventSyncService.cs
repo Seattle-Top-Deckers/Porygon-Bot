@@ -17,13 +17,17 @@ public sealed record SyncResult
     public int MessagesUpdated { get; set; }
     public int MessagesDeleted { get; set; }
 
+    /// <summary>Posts deleted from a previous event channel and posted again in the configured one.</summary>
+    public int MessagesMoved { get; set; }
+
     /// <summary>Posts edited to show a different event so the channel stays in date order.</summary>
     public int MessagesReordered { get; set; }
 }
 
 /// <summary>
 /// Posts cached events to every enabled guild, edits posts whose event changed since they were last rendered or whose
-/// RSVPs closed, and deletes posts once their event day is over. Keeps each channel's posts in date order, latest at the
+/// RSVPs closed, and deletes posts once their event day is over. Moves posts left in another channel to the guild's
+/// configured event channel, so a guild's posts are only ever in one channel. Keeps each channel's posts in date order, latest at the
 /// top and soonest at the bottom, by editing posts to move events between them.
 /// Reads only the shared event cache; it never calls the event source (see <see cref="EventCacheService"/>).
 /// Idempotent: re-running with an unchanged cache changes nothing and posts nothing.
@@ -84,9 +88,9 @@ public class EventSyncService(
         logger.LogInformation(
             "Guild synchronization completed: {GuildsSynced} guild(s) synced, {GuildsFailed} failed, {EventsMatched} cached events matched, " +
             "{MessagesCreated} messages created, {MessagesUpdated} messages updated, {MessagesDeleted} messages deleted, " +
-            "{MessagesReordered} messages reordered",
+            "{MessagesMoved} messages moved to a new channel, {MessagesReordered} messages reordered",
             result.GuildsSynced, result.GuildsFailed, result.EventsMatched, result.MessagesCreated, result.MessagesUpdated,
-            result.MessagesDeleted, result.MessagesReordered);
+            result.MessagesDeleted, result.MessagesMoved, result.MessagesReordered);
 
         return result;
     }
@@ -98,10 +102,116 @@ public class EventSyncService(
         result.EventsMatched += events.Count;
         logger.LogDebug("{EventCount} cached event(s) match guild {GuildId}", events.Count, guild.GuildId);
 
-        await PostNewEventsAsync(guild, events, runStartedAt, result, cancellationToken);
+        // Move old posts before adding new ones. If the channel can't be posted in, new events would fail too.
+        if (await MoveStrayMessagesAsync(guild, runStartedAt, result, cancellationToken))
+        {
+            await PostNewEventsAsync(guild, events, runStartedAt, result, cancellationToken);
+        }
 
         guild.LastSyncedAt = runStartedAt;
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Moves every live post that is not in the guild's configured event channel into it: deletes the old post, then
+    /// posts the event again with its current RSVPs. The channel is compared per post, so nothing happens when the
+    /// guild is reconfigured with the same channel, and posts already spread over several channels are gathered too.
+    /// </summary>
+    /// <remarks>
+    /// The row keeps pointing at the old post until the new one exists, so an interrupted or failed move is picked up
+    /// by the next sync: it finds the old post already gone and only posts the new one. Posts are moved one at a time,
+    /// stopping at the first that can't be posted, so a channel the bot can't post in costs at most one post.
+    /// A post that can't be deleted stays where it is and is retried on later runs. After
+    /// <see cref="MaxDeleteAttempts"/> attempts it is left behind and the event is posted in the new channel anyway.
+    /// Posts whose event day is over are left out: they are deleted, not moved.
+    /// </remarks>
+    /// <returns><c>false</c> if posting to the configured channel failed.</returns>
+    private async Task<bool> MoveStrayMessagesAsync(
+        GuildConfiguration guild, DateTime now, SyncResult result, CancellationToken cancellationToken)
+    {
+        var channelId = guild.EventChannelId!.Value;
+        var candidates = await db.GuildEventMessages
+            .Include(m => m.Event)
+            .Where(m => m.GuildId == guild.GuildId && m.DeletedAt == null && m.ChannelId != channelId)
+            .ToListAsync(cancellationToken);
+
+        // Latest first, so the moved posts are already in date order.
+        var strays = candidates
+            .Where(m => m.Event.GetPostExpiresAt() > now)
+            .OrderByDescending(m => m.Event.StartDateTime)
+            .ThenBy(m => m.MessageId)
+            .ToList();
+        if (strays.Count == 0) return true;
+
+        logger.LogInformation(
+            "Moving {PostCount} event post(s) to channel {ChannelId} in guild {GuildId}",
+            strays.Count, channelId, guild.GuildId);
+
+        foreach (var message in strays)
+        {
+            using var postLock = await locks.AcquireEventPostsAsync(guild.GuildId, cancellationToken);
+
+            if (!await TryDeleteStrayAsync(message, cancellationToken)) continue;
+
+            ulong messageId;
+            try
+            {
+                var summary = await rsvpService.GetSummaryAsync(message.EventId, guild.GuildId, cancellationToken);
+                messageId = await publisher.PostAsync(guild.GuildId, channelId, message.Event, summary, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex,
+                    "Failed to move event {EventId} to channel {ChannelId} in guild {GuildId}; remaining posts deferred",
+                    message.EventId, channelId, guild.GuildId);
+                return false;
+            }
+
+            message.ChannelId = channelId;
+            message.MessageId = messageId;
+            message.CreatedAt = now;
+            message.LastUpdatedAt = now;
+            message.LayoutVersion = publisher.LayoutVersion;
+            message.DeleteAttempts = 0;
+
+            // Not cancellable: the new post exists, and losing its ID would post the event a second time.
+            await db.SaveChangesAsync(CancellationToken.None);
+            result.MessagesMoved++;
+        }
+
+        return true;
+    }
+
+    /// <summary>Deletes a post from a channel that is no longer the event channel. Call while holding the post lock.</summary>
+    /// <returns><c>true</c> if the event can be posted again: the old post is gone, or the bot gave up deleting it.</returns>
+    private async Task<bool> TryDeleteStrayAsync(GuildEventMessage message, CancellationToken cancellationToken)
+    {
+        // Already given up, but the event couldn't be posted in the new channel at the time.
+        if (message.DeleteAttempts >= MaxDeleteAttempts) return true;
+
+        try
+        {
+            await publisher.DeleteAsync(message, cancellationToken);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            message.DeleteAttempts++;
+            await db.SaveChangesAsync(cancellationToken);
+
+            if (message.DeleteAttempts < MaxDeleteAttempts)
+            {
+                logger.LogError(ex,
+                    "Failed to delete Discord message {MessageId} from previous channel {ChannelId} in guild {GuildId} for event {EventId}; will retry",
+                    message.MessageId, message.ChannelId, message.GuildId, message.EventId);
+                return false;
+            }
+
+            logger.LogWarning(ex,
+                "Giving up deleting Discord message {MessageId} from previous channel {ChannelId} in guild {GuildId} for event {EventId} after {Attempts} attempts",
+                message.MessageId, message.ChannelId, message.GuildId, message.EventId, message.DeleteAttempts);
+            return true;
+        }
     }
 
     /// <summary>
@@ -217,10 +327,11 @@ public class EventSyncService(
         {
             using var postLock = await locks.AcquireEventPostsAsync(message.GuildId, cancellationToken);
 
-            // A reorder may have moved the event to another post since the rows were loaded.
-            var currentMessageId = await db.GetCurrentMessageIdAsync(message.Id, cancellationToken);
-            if (currentMessageId is null) continue;
-            message.MessageId = currentMessageId.Value;
+            // A reorder or a channel change may have moved the event to another post since the rows were loaded.
+            var currentPost = await db.GetCurrentPostAsync(message.Id, cancellationToken);
+            if (currentPost is null) continue;
+            message.ChannelId = currentPost.ChannelId;
+            message.MessageId = currentPost.MessageId;
 
             if (await TryRenderAsync(message, cancellationToken)) updated++;
 
