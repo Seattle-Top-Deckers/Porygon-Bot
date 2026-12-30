@@ -62,6 +62,7 @@ public class CompositionTests
             .AddInfrastructure(new ConfigurationBuilder().Build(), ":memory:")
             .AddSingleton<Application.Publishing.IEventMessagePublisher, FakePublisher>()
             .AddSingleton<UserCooldown>()
+            .AddSingleton<Bot.Workers.SyncTrigger>()
             .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 
     [Fact]
@@ -96,6 +97,28 @@ public class CompositionTests
         var type = Assert.Single(slash.Parameters, p => p.Name == EventsModule.TypeOption);
         Assert.False(type.IsRequired);
         Assert.Equal(EventTypeFilter.All, type.DefaultValue);
+    }
+
+    [Fact]
+    public async Task Event_command_defaults_to_manage_events_and_leaves_role_overrides_to_discord()
+    {
+        await using var provider = BuildServices();
+        using var scope = provider.CreateScope();
+        using var client = new DiscordSocketClient();
+        using var interactions = new InteractionService(client);
+        var module = await interactions.AddModuleAsync<CommunityEventModule>(scope.ServiceProvider);
+
+        Assert.Equal("event", module.SlashGroupName);
+        Assert.Equal(Discord.GuildPermission.ManageEvents, module.DefaultMemberPermissions);
+        Assert.Equal(["add", "cancel", "edit"], module.SlashCommands.Select(c => c.Name).Order());
+
+        // A permission check in the bot would lock out roles that a server admin allowed in Discord.
+        Assert.Empty(module.Preconditions);
+        Assert.All(module.SlashCommands, c => Assert.Empty(c.Preconditions));
+
+        var add = module.SlashCommands.Single(c => c.Name == "add");
+        Assert.Equal(["name", "category", "date", "time", "venue"], add.Parameters.Where(p => p.IsRequired).Select(p => p.Name));
+        Assert.All(add.Parameters, p => Assert.True(p.Description.Length <= 100));
     }
 
     [Fact]

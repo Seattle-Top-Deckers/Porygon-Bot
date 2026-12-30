@@ -12,12 +12,15 @@ public static class EventEmbedBuilder
 {
     public const string SourceDisclaimer = "Event data from PokéData. Verify details with the tournament organizer.";
 
+    /// <summary>For lists that include events members added.</summary>
+    public const string MixedDisclaimer = "Event data from PokéData and members of this server. Verify details with the organizer.";
+
     /// <summary>
     /// Version of the post layout from <see cref="BuildEmbed"/> and <see cref="BuildComponents"/>. Bump it whenever
     /// either changes so the next sync re-renders existing posts. 1: added the "Who's going?" button.
-    /// 2: removed the PokéData link. 3: Going and Interested names on the post.
+    /// 2: removed the PokéData link. 3: Going and Interested names on the post. 4: new colors.
     /// </summary>
-    public const int LayoutVersion = 3;
+    public const int LayoutVersion = 4;
 
     /// <summary>Most names shown per status on the post; the rest are summed up as "+N more".</summary>
     public const int MaxInlineNames = 8;
@@ -25,16 +28,22 @@ public static class EventEmbedBuilder
     /// <summary>Discord's limit for plain message content.</summary>
     private const int MaxContentLength = 2000;
 
-    private static readonly Color CupColor = new(0xD8, 0x1B, 0x60);
+    // Every color except the faded grey has at least 3:1 contrast against Discord's light (#FFFFFF) and dark (#313338)
+    // backgrounds. Color is only a second cue: titles always name the event type and say when an event is cancelled.
     private static readonly Color ChallengeColor = new(0x1E, 0x88, 0xE5);
-    private static readonly Color OtherColor = new(0x98, 0xA1, 0xBC);
-    private static readonly Color RemovedColor = new(0x60, 0x60, 0x60);
+    private static readonly Color CupColor = new(0xEC, 0x40, 0x7A);
+    private static readonly Color MajorColor = new(0xC7, 0x7C, 0x02);
+    private static readonly Color ReleaseColor = new(0x00, 0x9E, 0x73);
+    private static readonly Color CommunityColor = new(0x95, 0x75, 0xCD);
+    private static readonly Color OtherColor = new(0x87, 0x8D, 0x99);
+    private static readonly Color CancelledColor = new(0x60, 0x60, 0x60);
 
     public static Embed BuildEmbed(PokemonEvent ev, RsvpSummary rsvps)
     {
         var removed = ev.Status == EventStatus.Removed;
-        var typeLabel = TypeLabel(ev.EventType);
-        var title = $"{typeLabel} — {ev.VenueName ?? ev.Name}";
+        var cancelled = ev.Status == EventStatus.Cancelled;
+        var typeLabel = TypeLabel(ev);
+        var title = $"{typeLabel} — {(ev.IsCommunity ? ev.Name : ev.VenueName ?? ev.Name)}";
 
         var description = new StringBuilder();
         if (removed)
@@ -42,8 +51,14 @@ public static class EventEmbedBuilder
             description.AppendLine("⚠️ **No longer listed on PokéData — this event may be cancelled. Check with the organizer.**");
             description.AppendLine();
         }
+        else if (cancelled)
+        {
+            description.AppendLine("⚠️ **This event was cancelled.**");
+            description.AppendLine();
+        }
 
-        if (!string.Equals(ev.Name, ev.VenueName, StringComparison.OrdinalIgnoreCase))
+        // Community events already have their name in the title.
+        if (!ev.IsCommunity && !string.Equals(ev.Name, ev.VenueName, StringComparison.OrdinalIgnoreCase))
         {
             description.AppendLine($"*{Escape(ev.Name)}*");
             description.AppendLine();
@@ -54,7 +69,18 @@ public static class EventEmbedBuilder
         var location = Location(ev);
         if (location is not null) description.AppendLine($"📍 {Escape(location)}");
 
-        description.AppendLine($"🏆 Pokémon {GameLabel(ev.Game)} {typeLabel}");
+        if (ev.IsCommunity)
+        {
+            var facts = new[] { typeLabel, ev.Format is { } format ? FormatLabel(format) : null, ev.Prizes };
+            description.AppendLine($"🏆 {string.Join(" · ", facts.OfType<string>().Select(Escape))}");
+            if (ev.EntryFee is not null) description.AppendLine($"🎟️ Entry: {Escape(ev.EntryFee)}");
+            if (ev.Details is not null) description.AppendLine($"📝 {Escape(ev.Details)}");
+        }
+        else
+        {
+            description.AppendLine($"🏆 Pokémon {GameLabel(ev.Game)} {typeLabel}");
+        }
+
         description.AppendLine();
         description.AppendLine(InlineAttendees("✅", rsvps.Going, "Going", rsvps.Attendees, RsvpStatus.Going));
         description.AppendLine(InlineAttendees("👀", rsvps.Interested, "Interested", rsvps.Attendees, RsvpStatus.Interested));
@@ -66,10 +92,11 @@ public static class EventEmbedBuilder
         }
 
         var embed = new EmbedBuilder()
-            .WithTitle(Truncate(removed ? $"[Possibly cancelled] {title}" : title, EmbedBuilder.MaxTitleLength))
+            .WithTitle(Truncate(cancelled ? $"[Cancelled] {title}" : removed ? $"[Possibly cancelled] {title}" : title, EmbedBuilder.MaxTitleLength))
             .WithDescription(description.ToString())
-            .WithColor(removed ? RemovedColor : ColorFor(ev.EventType))
-            .WithFooter(SourceDisclaimer);
+            .WithColor(removed || cancelled ? CancelledColor : ColorFor(ev))
+            // Footers can't show mentions, so this is the member's name when they added the event.
+            .WithFooter(ev.IsCommunity ? $"Added by @{ev.CreatedByName}" : SourceDisclaimer);
 
         if (ev.RegistrationUrl is not null) embed.WithUrl(ev.RegistrationUrl);
 
@@ -95,11 +122,11 @@ public static class EventEmbedBuilder
     }
 
     /// <summary>
-    /// RSVP buttons, greyed out once RSVPs close or when the event may be cancelled, and the "Who's going?" button.
+    /// RSVP buttons, greyed out once RSVPs close or when the event is or may be cancelled, and the "Who's going?" button.
     /// </summary>
     public static MessageComponent BuildComponents(PokemonEvent ev, DateTime utcNow)
     {
-        var disabled = ev.Status == EventStatus.Removed || !ev.IsRsvpOpen(utcNow);
+        var disabled = ev.Status != EventStatus.Active || !ev.IsRsvpOpen(utcNow);
 
         return new ComponentBuilder()
             .WithButton("Interested", RsvpButtonId.Create(ev.Id, RsvpStatus.Interested), ButtonStyle.Secondary, new Emoji("👀"), disabled: disabled)
@@ -181,6 +208,7 @@ public static class EventEmbedBuilder
         var local = ev.GetLocalStart();
         var label = $"{local.ToString("ddd MMM d", CultureInfo.InvariantCulture)} · {ShortName(ev)}";
         if (ev.Status == EventStatus.Removed) label += " (possibly cancelled)";
+        if (ev.Status == EventStatus.Cancelled) label += " (cancelled)";
         return Truncate(label, 100);
     }
 
@@ -198,7 +226,8 @@ public static class EventEmbedBuilder
         {
             EventTypeFilter.Cups => "League Cups",
             EventTypeFilter.Challenges => "League Challenges",
-            _ => "League Challenges and Cups",
+            EventTypeFilter.Community => "Community events",
+            _ => "League Challenges, Cups and community events",
         };
         description.AppendLine($"*{kinds} {scope}*");
         description.AppendLine();
@@ -233,15 +262,22 @@ public static class EventEmbedBuilder
             .WithTitle("Events near you")
             .WithDescription(description.ToString())
             .WithColor(OtherColor)
-            .WithFooter($"{SourceDisclaimer} Location search © OpenStreetMap contributors.")
+            .WithFooter($"{Disclaimer(result.Events.Select(e => e.Event))} Location search © OpenStreetMap contributors.")
             .Build();
     }
 
-    /// <summary>Short one-line name, e.g. "Example Games League Cup".</summary>
-    public static string ShortName(PokemonEvent ev) => $"{ev.VenueName ?? ev.Name} {TypeLabel(ev.EventType)}";
+    /// <summary>The footer for a list of events.</summary>
+    public static string Disclaimer(IEnumerable<PokemonEvent> events) =>
+        events.Any(e => e.IsCommunity) ? MixedDisclaimer : SourceDisclaimer;
 
-    public static string TypeLabel(PokemonEventType type) => type switch
+    /// <summary>Short one-line name, e.g. "Example Games League Cup", or a community event's own name.</summary>
+    public static string ShortName(PokemonEvent ev) =>
+        ev.IsCommunity ? ev.Name : $"{ev.VenueName ?? ev.Name} {TypeLabel(ev)}";
+
+    public static string TypeLabel(PokemonEvent ev) => ev.EventType switch
     {
+        PokemonEventType.Community when ev.Category is { } category and not CommunityEventCategory.Other => category.ToString(),
+        PokemonEventType.Community => "Community Event",
         PokemonEventType.Cup => "League Cup",
         PokemonEventType.Challenge => "League Challenge",
         PokemonEventType.Prerelease => "Prerelease",
@@ -268,7 +304,8 @@ public static class EventEmbedBuilder
 
     private static string? Location(PokemonEvent ev)
     {
-        var place = string.Join(", ", new[] { ev.City, ev.Region }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        // Community events have the address as typed; PokéData events have a city and region.
+        var place = ev.Address ?? string.Join(", ", new[] { ev.City, ev.Region }.Where(s => !string.IsNullOrWhiteSpace(s)));
         return (ev.VenueName, place) switch
         {
             (null, "") => null,
@@ -286,10 +323,20 @@ public static class EventEmbedBuilder
         _ => game.ToString(),
     };
 
-    private static Color ColorFor(PokemonEventType type) => type switch
+    private static string FormatLabel(EventFormat format) => format switch
     {
-        PokemonEventType.Cup => CupColor,
+        EventFormat.Limited => "Limited (draft/sealed)",
+        EventFormat.Other => "Other format",
+        _ => format.ToString(),
+    };
+
+    private static Color ColorFor(PokemonEvent ev) => ev.EventType switch
+    {
         PokemonEventType.Challenge => ChallengeColor,
+        PokemonEventType.Cup => CupColor,
+        PokemonEventType.Regional or PokemonEventType.International or PokemonEventType.SpecialEvent => MajorColor,
+        PokemonEventType.Prerelease => ReleaseColor,
+        PokemonEventType.Community => ev.Category == CommunityEventCategory.Release ? ReleaseColor : CommunityColor,
         _ => OtherColor,
     };
 

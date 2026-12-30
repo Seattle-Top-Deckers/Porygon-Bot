@@ -68,6 +68,11 @@ public class RsvpService(IApplicationDbContext db, TimeProvider clock, ILogger<R
             return RsvpResult.Fail("This event is no longer listed and may have been cancelled.");
         }
 
+        if (pokemonEvent.Status == EventStatus.Cancelled)
+        {
+            return RsvpResult.Fail("This event was cancelled.");
+        }
+
         if (!pokemonEvent.IsRsvpOpen(now))
         {
             return new RsvpResult(false, "RSVPs for this event are closed.", pokemonEvent, message, RsvpsClosed: true);

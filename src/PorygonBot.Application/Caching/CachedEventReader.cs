@@ -4,7 +4,8 @@ using PorygonBot.Domain;
 
 namespace PorygonBot.Application.Caching;
 
-/// <summary>Matches a guild's filters against the shared event cache. Never calls the event source.</summary>
+/// <summary>Matches a guild's filters against the shared event cache. Never calls the event source. Community
+/// events are not matched: they are posted when added, whatever the guild's filters.</summary>
 public class CachedEventReader(IApplicationDbContext db)
 {
     /// <summary>Active, not yet started events inside the guild's location, type and look-ahead filters, soonest first. Untracked.</summary>
@@ -21,6 +22,7 @@ public class CachedEventReader(IApplicationDbContext db)
         var query = db.Events
             .AsNoTracking()
             .Where(e => e.Status == EventStatus.Active
+                        && e.OwnerGuildId == null
                         && e.Game == EventDataset.Game
                         && e.StartDateTime > utcNow
                         && e.StartDateTime < windowEnd

@@ -1,4 +1,7 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using PorygonBot.Application.Caching;
+using PorygonBot.Application.Persistence;
 using PorygonBot.Application.Providers;
 using PorygonBot.Domain;
 
@@ -9,27 +12,28 @@ public sealed record NearbyEvent(PokemonEvent Event, double? Distance);
 public sealed record NearbyEventSearchResult(GeocodedLocation Location, IReadOnlyList<NearbyEvent> Events);
 
 /// <summary>
-/// Live lookup of events around a user-supplied place. Nothing is stored in the database.
+/// Live lookup of events around a user-supplied place, plus the guild's own community events there. Nothing is stored
+/// in the database.
 /// Geocoding and provider results are cached in memory to limit load on both services.
 /// This is the only user-triggered event-source request; the shared cache only covers configured areas.
 /// </summary>
-public class NearbyEventSearchService(IGeocoder geocoder, IEventProvider provider, IMemoryCache cache, TimeProvider clock)
+public class NearbyEventSearchService(
+    IApplicationDbContext db, CachedGeocoder geocoder, IEventProvider provider, IMemoryCache cache, TimeProvider clock)
 {
     private static readonly IReadOnlyCollection<PokemonEventType> EventTypes = [PokemonEventType.Challenge, PokemonEventType.Cup];
 
-    private static readonly TimeSpan GeocodeCacheDuration = TimeSpan.FromDays(7);
-    private static readonly TimeSpan GeocodeMissCacheDuration = TimeSpan.FromHours(1);
     private static readonly TimeSpan EventCacheDuration = TimeSpan.FromMinutes(15);
 
     /// <summary>
     /// Upcoming events within the radius, soonest first. Returns null when the place is not found.
     /// <paramref name="type"/> filters the results locally, so every type shares one cached source request.
+    /// <see cref="EventTypeFilter.Community"/> needs no source request.
     /// </summary>
     public async Task<NearbyEventSearchResult?> SearchAsync(
-        string place, double radius, DistanceUnit unit, int lookAheadDays, EventTypeFilter type = EventTypeFilter.All,
+        ulong guildId, string place, double radius, DistanceUnit unit, int lookAheadDays, EventTypeFilter type = EventTypeFilter.All,
         CancellationToken cancellationToken = default)
     {
-        var location = await GeocodeAsync(place.Trim(), cancellationToken);
+        var location = await geocoder.GeocodeAsync(place, cancellationToken);
         if (location is null) return null;
 
         var now = clock.GetUtcNow().UtcDateTime;
@@ -49,9 +53,11 @@ public class NearbyEventSearchService(IGeocoder geocoder, IEventProvider provide
             EndDate = today.AddDays(lookAheadDays),
         };
 
-        var events = await GetEventsAsync(criteria, cancellationToken);
+        IEnumerable<PokemonEvent> events = type == EventTypeFilter.Community ? [] : await GetEventsAsync(criteria, cancellationToken);
+        var community = await GetCommunityEventsAsync(guildId, location, radius, unit, now, lookAheadDays, cancellationToken);
 
         var nearby = events
+            .Concat(community)
             .Where(e => e.Status == EventStatus.Active && !e.HasStarted(now) && type.Matches(e.EventType))
             .Select(e => new NearbyEvent(e, Distance(location, e, unit)))
             .OrderBy(e => e.Event.StartDateTime)
@@ -61,14 +67,24 @@ public class NearbyEventSearchService(IGeocoder geocoder, IEventProvider provide
         return new NearbyEventSearchResult(location, nearby);
     }
 
-    private async Task<GeocodedLocation?> GeocodeAsync(string place, CancellationToken cancellationToken)
+    /// <summary>
+    /// Upcoming community events added in the guild that are inside the radius. Read from the database, not cached,
+    /// and never shown in other guilds.
+    /// </summary>
+    private async Task<IReadOnlyList<PokemonEvent>> GetCommunityEventsAsync(
+        ulong guildId, GeocodedLocation location, double radius, DistanceUnit unit, DateTime now, int lookAheadDays,
+        CancellationToken cancellationToken)
     {
-        var key = new GeocodeKey(place.ToLowerInvariant());
-        if (cache.TryGetValue(key, out GeocodedLocation? cached)) return cached;
+        // Include the whole last look-ahead day at the venue, as for source events.
+        var windowEnd = DateOnly.FromDateTime(now).AddDays(lookAheadDays + 1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
 
-        var location = await geocoder.GeocodeAsync(place, cancellationToken);
-        cache.Set(key, location, location is null ? GeocodeMissCacheDuration : GeocodeCacheDuration);
-        return location;
+        var events = await db.Events
+            .AsNoTracking()
+            .Where(e => e.OwnerGuildId == guildId && e.StartDateTime > now && e.StartDateTime < windowEnd)
+            .WithinBox(GeoDistance.BoundingBox(location.Latitude, location.Longitude, radius, unit))
+            .ToListAsync(cancellationToken);
+
+        return events.Where(e => Distance(location, e, unit) <= radius).ToList();
     }
 
     private async Task<IReadOnlyCollection<PokemonEvent>> GetEventsAsync(EventSearchCriteria criteria, CancellationToken cancellationToken)
@@ -87,8 +103,6 @@ public class NearbyEventSearchService(IGeocoder geocoder, IEventProvider provide
         to.Latitude is { } lat && to.Longitude is { } lng
             ? GeoDistance.Between(from.Latitude, from.Longitude, lat, lng, unit)
             : null;
-
-    private readonly record struct GeocodeKey(string Query);
 
     private readonly record struct EventsKey(
         double Latitude, double Longitude, double Radius, DistanceUnit Unit, DateOnly StartDate, DateOnly EndDate);

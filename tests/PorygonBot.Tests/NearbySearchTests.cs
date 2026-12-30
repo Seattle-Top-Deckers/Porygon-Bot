@@ -10,7 +10,7 @@ using PorygonBot.Infrastructure.Geocoding;
 
 namespace PorygonBot.Tests;
 
-public class NearbySearchTests
+public sealed class NearbySearchTests : IDisposable
 {
     private static readonly GeocodedLocation Austin = new(30.2711, -97.7437, "Austin, Travis County, Texas, United States");
 
@@ -19,9 +19,13 @@ public class NearbySearchTests
     private readonly FakeEventProvider _provider = new();
     private readonly MemoryCache _cache = new(new MemoryCacheOptions());
 
+    private readonly TestDatabase _database = new();
+
+    public void Dispose() => _database.Dispose();
+
     private DateTime Now => _clock.GetUtcNow().UtcDateTime;
 
-    private NearbyEventSearchService CreateService() => new(_geocoder, _provider, _cache, _clock);
+    private NearbyEventSearchService CreateService() => new(_database.CreateContext(), new CachedGeocoder(_geocoder, _cache), _provider, _cache, _clock);
 
     private PokemonEvent Event(string id, DateTime start, double? lat = 30.2711, double? lng = -97.7437) => new()
     {
@@ -42,10 +46,46 @@ public class NearbySearchTests
     [Fact]
     public async Task Unknown_place_returns_null_without_calling_provider()
     {
-        var result = await CreateService().SearchAsync("Nowhere", 50, DistanceUnit.Miles, 30);
+        var result = await CreateService().SearchAsync(TestHarness.GuildId, "Nowhere", 50, DistanceUnit.Miles, 30);
 
         Assert.Null(result);
         Assert.Equal(0, _provider.Calls);
+    }
+
+    [Fact]
+    public async Task Search_includes_only_this_servers_community_events_in_the_area()
+    {
+        PokemonEvent Community(string id, ulong guildId, double lat, EventStatus status = EventStatus.Active)
+        {
+            var ev = Event(id, Now.AddDays(3), lat);
+            ev.Source = PokemonEvent.ManualSource;
+            ev.EventType = PokemonEventType.Community;
+            ev.OwnerGuildId = guildId;
+            ev.Status = status;
+            return ev;
+        }
+
+        _geocoder.Places["austin, tx"] = Austin;
+        _provider.Events = [Event("cup", Now.AddDays(1))];
+        await using (var db = _database.CreateContext())
+        {
+            db.Events.AddRange(
+                Community("ours", TestHarness.GuildId, 30.3),
+                Community("too-far", TestHarness.GuildId, 35),
+                Community("cancelled", TestHarness.GuildId, 30.3, EventStatus.Cancelled),
+                Community("other-server", 999, 30.3));
+            await db.SaveChangesAsync();
+        }
+
+        var community = await CreateService().SearchAsync(TestHarness.GuildId, "Austin, TX", 50, DistanceUnit.Miles, 30, EventTypeFilter.Community);
+        Assert.Equal(["ours"], community!.Events.Select(e => e.Event.SourceEventId));
+        Assert.Equal(0, _provider.Calls);
+
+        var all = await CreateService().SearchAsync(TestHarness.GuildId, "Austin, TX", 50, DistanceUnit.Miles, 30);
+        Assert.Equal(["cup", "ours"], all!.Events.Select(e => e.Event.SourceEventId));
+
+        var cups = await CreateService().SearchAsync(TestHarness.GuildId, "Austin, TX", 50, DistanceUnit.Miles, 30, EventTypeFilter.Cups);
+        Assert.Equal(["cup"], cups!.Events.Select(e => e.Event.SourceEventId));
     }
 
     [Fact]
@@ -59,7 +99,7 @@ public class NearbySearchTests
             Event("soon", Now.AddDays(1), lat: 30.5, lng: -97.7437),
         ];
 
-        var result = await CreateService().SearchAsync("  Austin, TX ", 25, DistanceUnit.Kilometers, 14);
+        var result = await CreateService().SearchAsync(TestHarness.GuildId, "  Austin, TX ", 25, DistanceUnit.Kilometers, 14);
 
         Assert.NotNull(result);
         Assert.Equal(Austin, result.Location);
@@ -87,16 +127,16 @@ public class NearbySearchTests
         _provider.Events = [Event("a", Now.AddDays(1))];
         var service = CreateService();
 
-        await service.SearchAsync("Austin, TX", 50, DistanceUnit.Miles, 30);
-        await service.SearchAsync("austin, tx", 50, DistanceUnit.Miles, 30);
-        await service.SearchAsync("Nowhere", 50, DistanceUnit.Miles, 30);
-        await service.SearchAsync("Nowhere", 50, DistanceUnit.Miles, 30);
+        await service.SearchAsync(TestHarness.GuildId, "Austin, TX", 50, DistanceUnit.Miles, 30);
+        await service.SearchAsync(TestHarness.GuildId, "austin, tx", 50, DistanceUnit.Miles, 30);
+        await service.SearchAsync(TestHarness.GuildId, "Nowhere", 50, DistanceUnit.Miles, 30);
+        await service.SearchAsync(TestHarness.GuildId, "Nowhere", 50, DistanceUnit.Miles, 30);
 
         Assert.Equal(2, _geocoder.Calls);
         Assert.Equal(1, _provider.Calls);
 
         // A different radius is a different PokéData query.
-        await service.SearchAsync("Austin, TX", 25, DistanceUnit.Miles, 30);
+        await service.SearchAsync(TestHarness.GuildId, "Austin, TX", 25, DistanceUnit.Miles, 30);
         Assert.Equal(2, _provider.Calls);
     }
 
@@ -109,9 +149,9 @@ public class NearbySearchTests
         _provider.Events = [Event("cup", Now.AddDays(1)), challenge];
         var service = CreateService();
 
-        var all = await service.SearchAsync("Austin, TX", 50, DistanceUnit.Miles, 30);
-        var cups = await service.SearchAsync("Austin, TX", 50, DistanceUnit.Miles, 30, EventTypeFilter.Cups);
-        var challenges = await service.SearchAsync("Austin, TX", 50, DistanceUnit.Miles, 30, EventTypeFilter.Challenges);
+        var all = await service.SearchAsync(TestHarness.GuildId, "Austin, TX", 50, DistanceUnit.Miles, 30);
+        var cups = await service.SearchAsync(TestHarness.GuildId, "Austin, TX", 50, DistanceUnit.Miles, 30, EventTypeFilter.Cups);
+        var challenges = await service.SearchAsync(TestHarness.GuildId, "Austin, TX", 50, DistanceUnit.Miles, 30, EventTypeFilter.Challenges);
 
         Assert.Equal(["cup", "challenge"], all!.Events.Select(e => e.Event.SourceEventId));
         Assert.Equal(["cup"], cups!.Events.Select(e => e.Event.SourceEventId));
@@ -124,7 +164,7 @@ public class NearbySearchTests
     {
         var result = new NearbyEventSearchResult(Austin, []);
 
-        Assert.Contains("*League Challenges and Cups within", EventEmbedBuilder.BuildNearbyList(result, 50, DistanceUnit.Miles, 30, 15).Description);
+        Assert.Contains("*League Challenges, Cups and community events within", EventEmbedBuilder.BuildNearbyList(result, 50, DistanceUnit.Miles, 30, 15).Description);
         Assert.Contains("*League Cups within", EventEmbedBuilder.BuildNearbyList(result, 50, DistanceUnit.Miles, 30, 15, EventTypeFilter.Cups).Description);
     }
 

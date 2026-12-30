@@ -167,6 +167,76 @@ public class DiscordRenderingTests
         Assert.Contains("👀 0 Interested\n", description.ReplaceLineEndings("\n"));
     }
 
+    private static PokemonEvent Community(CommunityEventCategory category = CommunityEventCategory.Tournament) => new()
+    {
+        Source = PokemonEvent.ManualSource,
+        SourceEventId = "1",
+        Name = "Emerald City 2K",
+        EventType = PokemonEventType.Community,
+        StartDateTime = new DateTime(2027, 1, 16, 19, 0, 0, DateTimeKind.Utc),
+        VenueName = "Tabletop Village",
+        Address = "123 Main St, Seattle",
+        Category = category,
+        Format = EventFormat.Retro,
+        Prizes = "$2,000 pool",
+        EntryFee = "$30",
+        Details = "Max 64 players",
+        RegistrationUrl = "https://example.com/2k",
+        CreatedByName = "Ash",
+    };
+
+    [Fact]
+    public void Community_event_shows_its_own_name_details_and_author()
+    {
+        var embed = EventEmbedBuilder.BuildEmbed(Community(), RsvpSummary.Empty);
+
+        Assert.Equal("Tournament — Emerald City 2K", embed.Title);
+        Assert.Contains("📍 Tabletop Village — 123 Main St, Seattle", embed.Description);
+        Assert.Contains("🏆 Tournament · Retro · $2,000 pool", embed.Description);
+        Assert.Contains("Entry: $30", embed.Description);
+        Assert.Contains("Max 64 players", embed.Description);
+        Assert.Contains("[Event page](https://example.com/2k)", embed.Description);
+        Assert.Equal("Added by @Ash", embed.Footer?.Text);
+    }
+
+    [Fact]
+    public void Cancelled_community_event_is_greyed_out_but_whos_going_stays_enabled()
+    {
+        var ev = Community();
+        ev.Status = EventStatus.Cancelled;
+
+        var embed = EventEmbedBuilder.BuildEmbed(ev, RsvpSummary.Empty);
+        var buttons = EventEmbedBuilder.BuildComponents(ev, ev.StartDateTime.AddDays(-1)).Components
+            .SelectMany(row => ((Discord.ActionRowComponent)row).Components).Cast<Discord.ButtonComponent>().ToList();
+
+        Assert.Equal("[Cancelled] Tournament — Emerald City 2K", embed.Title);
+        Assert.Equal(0x606060u, embed.Color!.Value.RawValue);
+        Assert.All(buttons.Where(b => b.CustomId.StartsWith(RsvpButtonId.Prefix)), b => Assert.True(b.IsDisabled));
+        Assert.False(Assert.Single(buttons, b => b.CustomId == AttendeesButtonId.Create(ev.Id)).IsDisabled);
+        Assert.EndsWith("(cancelled)", EventEmbedBuilder.AutocompleteLabel(ev));
+    }
+
+    [Theory]
+    [InlineData(PokemonEventType.Challenge, null, 0x1E88E5)]
+    [InlineData(PokemonEventType.Cup, null, 0xEC407A)]
+    [InlineData(PokemonEventType.Regional, null, 0xC77C02)]
+    [InlineData(PokemonEventType.International, null, 0xC77C02)]
+    [InlineData(PokemonEventType.SpecialEvent, null, 0xC77C02)]
+    [InlineData(PokemonEventType.Prerelease, null, 0x009E73)]
+    [InlineData(PokemonEventType.Community, CommunityEventCategory.Release, 0x009E73)]
+    [InlineData(PokemonEventType.Community, CommunityEventCategory.Tournament, 0x9575CD)]
+    [InlineData(PokemonEventType.Community, CommunityEventCategory.Other, 0x9575CD)]
+    [InlineData(PokemonEventType.Friendly, null, 0x878D99)]
+    [InlineData(PokemonEventType.Other, null, 0x878D99)]
+    public void Colors_follow_the_palette(PokemonEventType type, CommunityEventCategory? category, int color)
+    {
+        var ev = Event();
+        ev.EventType = type;
+        ev.Category = category;
+
+        Assert.Equal((uint)color, EventEmbedBuilder.BuildEmbed(ev, RsvpSummary.Empty).Color!.Value.RawValue);
+    }
+
     [Fact]
     public void Attendee_list_with_nobody_says_so()
     {

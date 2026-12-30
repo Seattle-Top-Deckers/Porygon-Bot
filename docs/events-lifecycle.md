@@ -1,7 +1,8 @@
 # Event lifecycle
 
 This doc follows one League Cup or League Challenge from the moment the bot first sees it on PokéData until its
-Discord post is deleted, and explains what members can do at each stage. For the tables involved, see
+Discord post is deleted, and explains what members can do at each stage. Events that members add by hand differ only
+in how they start and change: see [Community events](#community-events). For the tables involved, see
 [db-schemas.md](db-schemas.md).
 
 ## Timeline at a glance
@@ -138,6 +139,26 @@ Four background loops move events through the lifecycle. Only the first one cont
   instead of a mention.
 - Never delete rows from `Events`. `GuildEventMessages` and `EventRsvps` cascade-delete with their event, so that
   would erase the past attendee lists.
+
+## Community events
+
+Organizers add these with `/event add` because PokéData doesn't list them. Steps 4 to 7 above apply unchanged. What
+differs:
+
+- **Posting.** The post goes up as soon as the command runs, not at the next full sync, and ignores the server's area,
+  event type and look-ahead settings. It is only ever posted in the server it was added in. If Discord refuses the
+  post, nothing is saved. The command then queues a full sync, which puts the channel in date order.
+- **Duplicates.** Before posting, the bot looks for an upcoming, active post in the server with a similar name or venue
+  on the same local date, or with the same link. If it finds one, only the organizer sees a warning, with **Post
+  anyway** and **Cancel** buttons that work for 15 minutes or until the bot restarts. Adds in one server run one at a
+  time, so two people adding the same event at once also get the warning.
+- **No PokéData refresh.** A refresh never changes these events and never marks them possibly cancelled.
+- **Editing.** `/event edit` saves the change and redraws the post straight away, keeping RSVPs. If Discord refuses the
+  edit, the next full sync redraws it. A new start must be in the future and at most a year away.
+- **Cancelling.** `/event cancel` sets the status to `Cancelled`: the title gets "[Cancelled]", the card turns grey and
+  the RSVP buttons are greyed out. "Who's going?" keeps working, and the post is deleted after the event day as usual.
+  This can't be undone; add the event again instead.
+- **Time zone.** Always known. The bot refuses an event whose time zone it can't work out.
 
 ## Events without a time zone
 

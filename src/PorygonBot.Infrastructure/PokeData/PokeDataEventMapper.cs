@@ -1,6 +1,6 @@
 using System.Globalization;
+using PorygonBot.Application.Providers;
 using PorygonBot.Domain;
-using PorygonBot.Infrastructure.TimeZones;
 
 namespace PorygonBot.Infrastructure.PokeData;
 
@@ -106,14 +106,7 @@ internal sealed class PokeDataEventMapper(ITimeZoneResolver timeZoneResolver, st
             return DateTime.SpecifyKind(local, DateTimeKind.Utc);
         }
 
-        var unspecified = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
-        if (zone.IsInvalidTime(unspecified))
-        {
-            // Wall-clock time skipped by a DST jump; shift past the gap.
-            unspecified = unspecified.AddHours(1);
-        }
-
-        return TimeZoneInfo.ConvertTimeToUtc(unspecified, zone);
+        return PokemonEvent.ToUtc(local, zone);
     }
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
