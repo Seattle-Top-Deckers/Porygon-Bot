@@ -85,6 +85,8 @@ Or use a radius search instead of regions:
 - Radius search wins when latitude, longitude and radius are all set. `radius:0` clears it.
 - `regions` takes full region names as PokéData lists them (`Texas`, not `TX`), comma-separated.
 - `include_challenges` / `include_cups` default to true. `lookahead_days` defaults to 30.
+- Events are only ever posted in one channel. Setting a different `channel` moves the existing posts there: they are
+  deleted from the old channel and posted again, keeping their RSVPs.
 - Saving a valid, enabled configuration queues an immediate sync. It posts matching events already in the
   shared cache, and fetches from PokéData only if this server's dataset has never been fetched or is due.
 

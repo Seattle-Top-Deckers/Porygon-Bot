@@ -30,7 +30,7 @@ Four background loops move events through the lifecycle. Only the first one cont
 | Worker | How often | What it does |
 |---|---|---|
 | `EventCacheRefreshWorker` | Checks every 5 minutes; requests a dataset from PokéData only when it is 6 hours old (plus 0–10 minutes of jitter), with backoff after failures | Updates the shared event cache. Triggers a full sync when events changed. |
-| `EventSyncWorker` (full sync) | Once when the bot connects, then `EVENT_SYNC_INTERVAL` (default 6 hours) after each run ends. Also runs early after a cache refresh that changed events, and after `/eventbot configure`. Not aligned to any time of day. | 1. Deletes posts whose event day is over. 2. Edits posts that changed or whose RSVPs closed. 3. Posts new events. 4. Reorders posts so each channel is in date order. |
+| `EventSyncWorker` (full sync) | Once when the bot connects, then `EVENT_SYNC_INTERVAL` (default 6 hours) after each run ends. Also runs early after a cache refresh that changed events, and after `/eventbot configure`. Not aligned to any time of day. | 1. Deletes posts whose event day is over. 2. Edits posts that changed or whose RSVPs closed. 3. Moves posts left in another channel to the server's event channel, then posts new events. 4. Reorders posts so each channel is in date order. |
 | `RsvpClosureWorker` | Every 5 minutes after the bot connects | Greys out the RSVP buttons on posts whose RSVPs just closed. Database reads only, plus one Discord edit per closed post. |
 | `GuildMemberTracker` | On Discord member events, and a catch-up each time the bot connects | Keeps nicknames current; removes upcoming RSVPs of members who leave |
 
@@ -60,6 +60,15 @@ Four background loops move events through the lifecycle. Only the first one cont
   Edits don't notify anyone. Only the posts whose event changes are edited, bottom first, at Discord's edit rate
   (about 5 per 5 seconds per channel), so moving 30 events takes about 30 seconds. Events with the same start keep
   their current order.
+- **One channel per server.** A server's posts are only ever in its configured event channel. When
+  `/eventbot configure` sets a different channel, the sync it queues deletes each post from the old channel and posts
+  it again in the new one, with its current RSVPs. The bot compares each post's channel with the configured one, so
+  setting the same channel again does nothing, and posts already spread over several channels are gathered into one.
+  Moved posts are new messages, so links to the old ones stop working. While posting is disabled, nothing is moved.
+  - If the bot can't post in the new channel, it stops at the first failure, so at most one post is missing, and
+    tries again on the next sync.
+  - If it can't delete a post from the old channel, that post stays there and is retried on later syncs. After 5
+    attempts the event is posted in the new channel anyway and the old post has to be deleted by hand.
 - **RSVPs follow the event**, not the post: they are stored per event, so moving an event to another post keeps
   its counts, names and attendee list. A post that has just been reordered rejects clicks on its old buttons with
   "The event posts are being put in date order. Please try again in a few seconds." until it is redrawn, so a

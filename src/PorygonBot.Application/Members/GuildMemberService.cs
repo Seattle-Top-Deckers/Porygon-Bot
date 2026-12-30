@@ -175,10 +175,11 @@ public class GuildMemberService(
         {
             using var postLock = await locks.AcquireEventPostsAsync(guildId, cancellationToken);
 
-            // A reorder may have moved the event to another post since the rows were loaded.
-            var currentMessageId = await db.GetCurrentMessageIdAsync(message.Id, cancellationToken);
-            if (currentMessageId is null) continue;
-            message.MessageId = currentMessageId.Value;
+            // A reorder or a channel change may have moved the event to another post since the rows were loaded.
+            var currentPost = await db.GetCurrentPostAsync(message.Id, cancellationToken);
+            if (currentPost is null) continue;
+            message.ChannelId = currentPost.ChannelId;
+            message.MessageId = currentPost.MessageId;
 
             try
             {
