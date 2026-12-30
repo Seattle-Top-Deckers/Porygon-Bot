@@ -100,19 +100,18 @@ public class CompositionTests
     }
 
     [Fact]
-    public async Task Event_command_defaults_to_manage_events_and_leaves_role_overrides_to_discord()
+    public async Task Events_commands_are_one_group_open_to_everyone()
     {
         await using var provider = BuildServices();
         using var scope = provider.CreateScope();
         using var client = new DiscordSocketClient();
         using var interactions = new InteractionService(client);
-        var module = await interactions.AddModuleAsync<CommunityEventModule>(scope.ServiceProvider);
+        var module = await interactions.AddModuleAsync<EventsModule>(scope.ServiceProvider);
 
-        Assert.Equal("event", module.SlashGroupName);
-        Assert.Equal(Discord.GuildPermission.ManageEvents, module.DefaultMemberPermissions);
-        Assert.Equal(["add", "cancel", "edit"], module.SlashCommands.Select(c => c.Name).Order());
-
-        // A permission check in the bot would lock out roles that a server admin allowed in Discord.
+        Assert.Equal("events", module.SlashGroupName);
+        Assert.Null(module.DefaultMemberPermissions);
+        Assert.All(module.SlashCommands, c => Assert.Null(c.DefaultMemberPermissions));
+        Assert.Equal(["add", "cancel", "details", "edit", "mine", "near", "upcoming"], module.SlashCommands.Select(c => c.Name).Order());
         Assert.Empty(module.Preconditions);
         Assert.All(module.SlashCommands, c => Assert.Empty(c.Preconditions));
 

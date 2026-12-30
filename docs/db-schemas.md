@@ -13,10 +13,10 @@ If this document and the model ever disagree, `AppDbContextModelSnapshot.cs` is 
 
 | Table | One row per | Written by |
 |---|---|---|
-| [`Events`](#events) | Event from a source (the shared event cache), or added by hand | `EventCacheRefreshWorker` after each PokéData refresh; `/event add`, `edit` and `cancel` |
+| [`Events`](#events) | Event from a source (the shared event cache), or added by hand | `EventCacheRefreshWorker` after each PokéData refresh; `/events add`, `edit` and `cancel` |
 | [`DatasetSyncStates`](#datasetsyncstates) | Upstream dataset, e.g. `country:US` | `EventCacheRefreshWorker` |
 | [`GuildConfigurations`](#guildconfigurations) | Discord server | `/eventbot configure`, `EventSyncWorker` (`LastSyncedAt`) |
-| [`GuildEventMessages`](#guildeventmessages) | Event posted in a server | `EventSyncWorker`; `/event add`, `edit` and `cancel` |
+| [`GuildEventMessages`](#guildeventmessages) | Event posted in a server | `EventSyncWorker`; `/events add`, `edit` and `cancel` |
 | [`EventRsvps`](#eventrsvps) | User's RSVP to an event in a server | RSVP buttons; removed for upcoming events when the member leaves |
 | [`GuildMembers`](#guildmembers) | Member who has RSVPed in a server | RSVP buttons, Discord member events, member catch-up on connect |
 | `__EFMigrationsHistory` | Applied migration | EF Core |
@@ -50,7 +50,7 @@ Lengths below are EF Core `MaxLength` values. SQLite does not enforce them; the 
 ## Events
 
 The shared event cache. One row per event per source, shared by every server. Community events, added by hand with
-`/event add`, are stored here too but belong to one server (`OwnerGuildId`). Rows are never deleted by the bot;
+`/events add`, are stored here too but belong to one server (`OwnerGuildId`). Rows are never deleted by the bot;
 events that disappear from the source are marked `Removed` instead. Keep it that way: `GuildEventMessages` and
 `EventRsvps` cascade-delete with their event, so deleting old events would erase past attendee lists.
 
@@ -62,7 +62,7 @@ events that disappear from the source are marked `Removed` instead. Keep it that
 | `Name` | TEXT(256) | no | Event name |
 | `Game` | TEXT(16) | no | `TCG`, `VG` or `GO` |
 | `EventType` | TEXT(32) | no | `Challenge`, `Cup`, `Regional`, `International`, `SpecialEvent`, `Prerelease`, `Friendly`, `Other` or `Community`. From PokéData, the bot currently posts only `Challenge` and `Cup`. |
-| `Status` | TEXT(16) | no | `Active`, or `Removed` when the source stopped listing it (shown as "Possibly cancelled"), or `Cancelled` when an organizer cancelled a community event |
+| `Status` | TEXT(16) | no | `Active`, or `Removed` when the source stopped listing it (shown as "Possibly cancelled"), or `Cancelled` when a community event was cancelled with `/events cancel` |
 | `StartDateTime` | TEXT (UTC) | no | Converted from venue-local time |
 | `EndDateTime` | TEXT (UTC) | yes | |
 | `TimeZoneId` | TEXT(64) | yes | IANA time zone of the venue, e.g. `America/Los_Angeles` |

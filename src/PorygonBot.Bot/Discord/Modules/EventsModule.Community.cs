@@ -3,23 +3,16 @@ using Discord;
 using Discord.Interactions;
 using PorygonBot.Application.Community;
 using PorygonBot.Application.Rsvps;
-using PorygonBot.Bot.Workers;
 using PorygonBot.Domain;
 
 namespace PorygonBot.Bot.Discord.Modules;
 
-/// <summary>Adds, edits and cancels events that members enter by hand.</summary>
+/// <summary>The commands that add, edit and cancel events that members enter by hand.</summary>
 /// <remarks>
-/// A command of its own, not part of <c>/events</c>, because Discord applies permissions to a whole command and not to
-/// its subcommands: restricting <c>/events add</c> would hide <c>/events upcoming</c> too. There is deliberately no
-/// <see cref="RequireUserPermissionAttribute"/>: Discord enforces the default, and server admins can allow other roles
-/// under Server Settings → Integrations, which a check here would override.
+/// Open to everyone; members can edit and cancel only the events they added, unless they have Manage Server. In the same
+/// module as the other <c>/events</c> commands because Discord needs all subcommands registered under one command.
 /// </remarks>
-[Group("event", "Add and manage community events")]
-[CommandContextType(InteractionContextType.Guild)]
-[DefaultMemberPermissions(GuildPermission.ManageEvents)]
-public sealed class CommunityEventModule(CommunityEventService communityEvents, SyncTrigger syncTrigger)
-    : InteractionModuleBase<SocketInteractionContext>
+public sealed partial class EventsModule
 {
     private const string ConfirmPrefix = "community-event-post";
     private const string DiscardPrefix = "community-event-discard";

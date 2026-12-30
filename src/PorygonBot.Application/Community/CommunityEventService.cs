@@ -32,7 +32,7 @@ public class CommunityEventService(
     /// <summary>How long a possible duplicate waits for an answer. Discord stops accepting it after 15 minutes anyway.</summary>
     public static readonly TimeSpan PendingLifetime = TimeSpan.FromMinutes(15);
 
-    public const string PendingExpiredError = "That event was already posted or cancelled, or you waited too long. Run `/event add` again if you still need it.";
+    public const string PendingExpiredError = "That event was already posted or cancelled, or you waited too long. Run `/events add` again if you still need it.";
 
     /// <summary>Posts a new event, unless it looks like one that is already posted: then the member must confirm.</summary>
     public async Task<CommunityEventResult> AddAsync(
