@@ -5,7 +5,7 @@ using PorygonBot.Application.Community;
 namespace PorygonBot.Bot.Discord;
 
 /// <summary>
-/// Suggests the community events the member may change, for <c>/event edit</c> and <c>/event cancel</c>: the ones they
+/// Suggests the community events the member may change, for <c>/events edit</c> and <c>/events cancel</c>: the ones they
 /// added, or all of the server's with Manage Server. The value is the event ID.
 /// </summary>
 public sealed class CommunityEventAutocompleteHandler : AutocompleteHandler

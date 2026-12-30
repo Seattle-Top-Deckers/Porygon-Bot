@@ -171,21 +171,17 @@ Check it worked:
 - `/eventbot diagnostics` shows the PokéData cache for your area: health, last refresh and how many events match.
 - `/events upcoming` lists what has been posted. Add `type:Cups`, `type:Challenges` or `type:Community` to see only one kind.
 - **Who's going?** under a post, or `/events details`, lists who is Going and Interested.
-- `/event add` posts a community event (see below).
+- `/events add` posts a community event (see below).
 - `/events near location:Seattle, WA` runs a live search (limited to one per user every 30 seconds).
 
-### Choose who can add community events
+### Community events
 
-`/event add`, `/event edit` and `/event cancel` let trusted members post events that PokéData doesn't list. Only members
-with the **Manage Events** permission see them at first. To allow a role such as "Event Organizer" without giving it
-that permission:
+`/events add`, `/events edit` and `/events cancel` let members post events that PokéData doesn't list. Everyone in the
+server can use them. Members can change only the events they added, unless they have **Manage Server**. The bot itself
+needs no extra permissions.
 
-1. In Discord, open **Server Settings → Integrations** and pick the bot.
-2. Under **Commands**, pick `/event`.
-3. Click **Add Roles or Members**, choose the role and allow it.
-
-This covers all three subcommands. Members can still change only the events they added, unless they have **Manage
-Server**. The bot itself needs no extra permissions.
+Discord can't restrict these separately from the other `/events` commands. Limiting `/events` under **Server Settings →
+Integrations** also hides `/events upcoming`, `mine`, `details` and `near`.
 
 ## Testing in a separate server
 

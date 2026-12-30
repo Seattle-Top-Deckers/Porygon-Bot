@@ -1,17 +1,24 @@
 using System.Text;
 using Discord;
 using Discord.Interactions;
+using PorygonBot.Application.Community;
 using PorygonBot.Application.Providers;
 using PorygonBot.Application.Queries;
 using PorygonBot.Application.Rsvps;
+using PorygonBot.Bot.Workers;
 using PorygonBot.Domain;
 
 namespace PorygonBot.Bot.Discord.Modules;
 
 [Group("events", "Pokémon events in this server")]
 [CommandContextType(InteractionContextType.Guild)]
-public sealed class EventsModule(
-    EventQueryService queries, NearbyEventSearchService nearby, RsvpService rsvps, UserCooldown cooldown)
+public sealed partial class EventsModule(
+    EventQueryService queries,
+    NearbyEventSearchService nearby,
+    RsvpService rsvps,
+    UserCooldown cooldown,
+    CommunityEventService communityEvents,
+    SyncTrigger syncTrigger)
     : InteractionModuleBase<SocketInteractionContext>
 {
     /// <summary>Name of the event type filter option on upcoming, mine and near.</summary>
