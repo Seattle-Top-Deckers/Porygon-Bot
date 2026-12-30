@@ -36,9 +36,15 @@ public sealed record CommunityEventInput
 
     /// <summary>
     /// Only <see cref="Link"/>, <see cref="Capacity"/> and <see cref="Registration"/> are given: the details any member
-    /// may change, on any event.
+    /// may change on any event.
     /// </summary>
     public bool IsRegistrationOnly => this with { Link = null, Capacity = null, Registration = null } == new CommunityEventInput();
+
+    /// <summary>
+    /// Only details that PokéData doesn't provide are given, which any member may change on its events. Not
+    /// <see cref="Prizes"/>: sanctioned events can't have cash prizes.
+    /// </summary>
+    public bool IsAllowedOnSourceEvents => (this with { EntryFee = null, Details = null }).IsRegistrationOnly;
 }
 
 public enum CommunityEventOutcome

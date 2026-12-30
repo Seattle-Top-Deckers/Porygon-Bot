@@ -117,6 +117,16 @@ public class DiscordRenderingTests
         Assert.Equal("https://example.com/cup", embed.Url);
     }
 
+    [Fact]
+    public void Entry_fee_and_details_show_on_a_pokedata_event()
+    {
+        var lines = EventEmbedBuilder.BuildEmbed(Event(), RsvpSummary.Empty, new RegistrationDetails(EntryFee: "$5", Details: "Bring *sleeves*"))
+            .Description.ReplaceLineEndings("\n").Split('\n');
+
+        Assert.Contains("🎟️ Entry: $5", lines);
+        Assert.Contains("📝 Bring \\*sleeves\\*", lines);
+    }
+
     [Theory]
     [InlineData(null, RegistrationStatus.NotAccepting, "📋 Not Accepting Registrations")]
     [InlineData(32, null, "📋 Max 32 players")]

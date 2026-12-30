@@ -29,14 +29,14 @@ public static class EventPostLock
         var row = await db.GuildEventMessages
             .AsNoTracking()
             .Where(m => m.Id == messageRowId)
-            .Select(m => new { m.ChannelId, m.MessageId, m.DeletedAt, m.EventPageUrl, m.RegistrationCapacity, m.RegistrationStatus })
+            .Select(m => new { m.ChannelId, m.MessageId, m.DeletedAt, m.EventPageUrl, m.RegistrationCapacity, m.RegistrationStatus, m.EntryFee, m.Details })
             .SingleOrDefaultAsync(cancellationToken);
 
         return row is null || row.DeletedAt is not null
             ? null
             : new EventPost(
                 row.ChannelId, row.MessageId,
-                new RegistrationDetails(row.EventPageUrl, row.RegistrationCapacity, row.RegistrationStatus));
+                new RegistrationDetails(row.EventPageUrl, row.RegistrationCapacity, row.RegistrationStatus, row.EntryFee, row.Details));
     }
 }
 
@@ -50,5 +50,7 @@ public sealed record EventPost(ulong ChannelId, ulong MessageId, RegistrationDet
         message.EventPageUrl = Registration.EventPageUrl;
         message.RegistrationCapacity = Registration.Capacity;
         message.RegistrationStatus = Registration.Status;
+        message.EntryFee = Registration.EntryFee;
+        message.Details = Registration.Details;
     }
 }

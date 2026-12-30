@@ -162,6 +162,8 @@ twice, and how it finds a post to edit when the event changes.
 | `EventPageUrl` | TEXT(512) | yes | PokéData events: the organizer's page, added by a member. Community events use `Events.RegistrationUrl` instead. |
 | `RegistrationCapacity` | INTEGER | yes | Most players who can register, added by a member |
 | `RegistrationStatus` | TEXT(16) | yes | `Accepting` or `NotAccepting`, added by a member. Null when nobody has said. |
+| `EntryFee` | TEXT(100) | yes | PokéData events: free text added by a member. Community events use `Events.EntryFee` instead. |
+| `Details` | TEXT(300) | yes | PokéData events: free text added by a member. Community events use `Events.Details` instead. |
 
 Indexes:
 
@@ -221,6 +223,7 @@ Created by EF Core. One row per applied migration (`MigrationId`, `ProductVersio
 | `20261211223905_PostCleanup` | Added `GuildEventMessages.DeletedAt` and `GuildEventMessages.DeleteAttempts` |
 | `20261230064551_CommunityEvents` | Added `OwnerGuildId`, `CreatedByUserId`, `CreatedByName`, `Category`, `Format`, `EntryFee`, `Prizes` and `Details` to `Events` |
 | `20261230070651_RegistrationDetails` | Added `EventPageUrl`, `RegistrationCapacity` and `RegistrationStatus` to `GuildEventMessages` |
+| `20261230074051_SourceEventFeeAndDetails` | Added `EntryFee` and `Details` to `GuildEventMessages` |
 
 Do not edit this table by hand.
 

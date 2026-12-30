@@ -112,7 +112,8 @@ public class CommunityEventService(
 
     /// <summary>
     /// Changes the given fields and redraws the post. Anyone may change the link, capacity and registration status of any
-    /// event. The other fields can only be changed on community events, by the member who added it or a manager.
+    /// event, and the entry fee and details of PokéData events. Everything else can only be changed on community events,
+    /// by the member who added it or a manager.
     /// </summary>
     /// <param name="canManageAll">The member may change every field of events that others added.</param>
     public async Task<CommunityEventResult> EditAsync(
@@ -125,20 +126,19 @@ public class CommunityEventService(
         var (message, error) = await GetPostedAsync(guildId, eventId, cancellationToken);
         if (message is null) return CommunityEventResult.Fail(error!);
 
-        if (!input.IsRegistrationOnly)
+        if (!message.Event.IsCommunity)
         {
-            if (!message.Event.IsCommunity)
+            if (!input.IsAllowedOnSourceEvents)
             {
                 return CommunityEventResult.Fail(
-                    "Only `link`, `capacity` and `registration` can be changed on this event. The rest comes from PokéData.");
+                    "This event comes from PokéData, so you can only change its `link`, `capacity`, `registration`, `entry_fee` and `details`.");
             }
-
-            if (!canManageAll && message.Event.CreatedByUserId != userId)
-            {
-                return CommunityEventResult.Fail(
-                    "Only the person who added this event, or someone with Manage Server, can change that. " +
-                    "Anyone can change `link`, `capacity` and `registration`.");
-            }
+        }
+        else if (!input.IsRegistrationOnly && !canManageAll && message.Event.CreatedByUserId != userId)
+        {
+            return CommunityEventResult.Fail(
+                "Only the person who added this event, or someone with Manage Server, can change that. " +
+                "Anyone can change `link`, `capacity` and `registration`.");
         }
 
         if (input.Capacity is { } capacity) message.RegistrationCapacity = capacity > 0 ? capacity : null;
@@ -160,6 +160,9 @@ public class CommunityEventService(
 
                 message.EventPageUrl = link;
             }
+
+            if (input.EntryFee is not null) message.EntryFee = Optional(input.EntryFee);
+            if (input.Details is not null) message.Details = Optional(input.Details);
 
             return await SaveAndRedrawAsync(message, new Applied(), "edited", userId, cancellationToken);
         }

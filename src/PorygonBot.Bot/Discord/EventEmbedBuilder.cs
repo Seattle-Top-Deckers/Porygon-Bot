@@ -75,13 +75,16 @@ public static class EventEmbedBuilder
         {
             var facts = new[] { typeLabel, ev.Format is { } format ? FormatLabel(format) : null, ev.Prizes };
             description.AppendLine($"🏆 {string.Join(" · ", facts.OfType<string>().Select(Escape))}");
-            if (ev.EntryFee is not null) description.AppendLine($"🎟️ Entry: {Escape(ev.EntryFee)}");
-            if (ev.Details is not null) description.AppendLine($"📝 {Escape(ev.Details)}");
         }
         else
         {
             description.AppendLine($"🏆 Pokémon {GameLabel(ev.Game)} {typeLabel}");
         }
+
+        // Community events have their own; members add them to PokéData events.
+        var (entryFee, details) = ev.IsCommunity ? (ev.EntryFee, ev.Details) : (registration.EntryFee, registration.Details);
+        if (entryFee is not null) description.AppendLine($"🎟️ Entry: {Escape(entryFee)}");
+        if (details is not null) description.AppendLine($"📝 {Escape(details)}");
 
         var registrationFacts = new[]
         {

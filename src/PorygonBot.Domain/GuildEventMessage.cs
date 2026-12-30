@@ -45,11 +45,18 @@ public class GuildEventMessage
 
     public RegistrationStatus? RegistrationStatus { get; set; }
 
-    public RegistrationDetails GetRegistration() => new(EventPageUrl, RegistrationCapacity, RegistrationStatus);
+    /// <summary>For a PokéData event. Community events keep theirs in <see cref="PokemonEvent.EntryFee"/>.</summary>
+    public string? EntryFee { get; set; }
+
+    /// <summary>For a PokéData event. Community events keep theirs in <see cref="PokemonEvent.Details"/>.</summary>
+    public string? Details { get; set; }
+
+    public RegistrationDetails GetRegistration() => new(EventPageUrl, RegistrationCapacity, RegistrationStatus, EntryFee, Details);
 }
 
 /// <summary>What members of one server added about registering for an event. Null means nobody has said.</summary>
-public sealed record RegistrationDetails(string? EventPageUrl = null, int? Capacity = null, RegistrationStatus? Status = null)
+public sealed record RegistrationDetails(
+    string? EventPageUrl = null, int? Capacity = null, RegistrationStatus? Status = null, string? EntryFee = null, string? Details = null)
 {
     public static readonly RegistrationDetails None = new();
 }
