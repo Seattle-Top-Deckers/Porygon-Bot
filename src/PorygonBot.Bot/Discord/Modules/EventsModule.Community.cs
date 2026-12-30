@@ -7,10 +7,11 @@ using PorygonBot.Domain;
 
 namespace PorygonBot.Bot.Discord.Modules;
 
-/// <summary>The commands that add, edit and cancel events that members enter by hand.</summary>
+/// <summary>The commands that add and cancel events that members enter by hand, and edit the details of any event.</summary>
 /// <remarks>
-/// Open to everyone; members can edit and cancel only the events they added, unless they have Manage Server. In the same
-/// module as the other <c>/events</c> commands because Discord needs all subcommands registered under one command.
+/// Open to everyone. Anyone can edit any event's registration details, but members can cancel, or edit the other fields
+/// of, only the events they added, unless they have Manage Server. In the same module as the
+/// other <c>/events</c> commands because Discord needs all subcommands registered under one command.
 /// </remarks>
 public sealed partial class EventsModule
 {
@@ -21,6 +22,7 @@ public sealed partial class EventsModule
     private const int MaxAddressLength = 200;
     private const int MaxLinkLength = 500;
     private const int MaxDetailsLength = 300;
+    private const int MaxCapacity = 10_000;
 
     [SlashCommand("add", "Add a community event and post it right away")]
     public async Task AddAsync(
@@ -95,9 +97,12 @@ public sealed partial class EventsModule
         await ReplaceWarningAsync(discarded ? "OK, nothing was posted." : CommunityEventService.PendingExpiredError, embed: null);
     }
 
-    [SlashCommand("edit", "Fix a community event (only the options you give are changed)")]
+    [SlashCommand("edit", "Add a link, capacity or registration status to an event, or fix one you added")]
     public async Task EditAsync(
-        [Summary("event", "The event to change")][Autocomplete(typeof(CommunityEventAutocompleteHandler))] string eventId,
+        [Summary("event", "The event to change")][Autocomplete(typeof(EditableEventAutocompleteHandler))] string eventId,
+        [Summary("link", "Event page starting with https://, or none to clear")][MaxLength(MaxLinkLength)] string? link = null,
+        [Summary("capacity", "Most players who can register, or 0 to clear")][MinValue(0)][MaxValue(MaxCapacity)] int? capacity = null,
+        [Summary("registration", "Whether the event still accepts registrations")] RegistrationChoice? registration = null,
         [Summary("name", "Event name")][MaxLength(MaxNameLength)] string? name = null,
         [Summary("category", "What kind of event it is")] CommunityEventCategory? category = null,
         [Summary("date", "Date as year-month-day, e.g. 2027-01-16")] string? date = null,
@@ -105,7 +110,6 @@ public sealed partial class EventsModule
         [Summary("venue", "Venue name")][MaxLength(MaxNameLength)] string? venue = null,
         [Summary("address", "Street and city, or none to clear")][MaxLength(MaxAddressLength)] string? address = null,
         [Summary("format", "Game format. Limited means draft or sealed")] EventFormat? format = null,
-        [Summary("link", "Page starting with https://, or none to clear")][MaxLength(MaxLinkLength)] string? link = null,
         [Summary("entry_fee", "e.g. $30, or none to clear")][MaxLength(MaxNameLength)] string? entryFee = null,
         [Summary("prizes", "e.g. $2,000 pool + product, or none to clear")][MaxLength(MaxNameLength)] string? prizes = null,
         [Summary("details", "Anything else, or none to clear")][MaxLength(MaxDetailsLength)] string? details = null)
@@ -127,6 +131,14 @@ public sealed partial class EventsModule
                 EntryFee = entryFee,
                 Prizes = prizes,
                 Details = details,
+                Capacity = capacity,
+                Registration = registration switch
+                {
+                    RegistrationChoice.Accepting => RegistrationStatus.Accepting,
+                    RegistrationChoice.NotAccepting => RegistrationStatus.NotAccepting,
+                    RegistrationChoice.Unknown => RegistrationStatus.Unknown,
+                    _ => null,
+                },
             });
 
         await FollowupAsync(Describe(result, "Updated"), embed: Preview(result), ephemeral: true, allowedMentions: AllowedMentions.None);
@@ -166,7 +178,8 @@ public sealed partial class EventsModule
 
         var (ev, message, _) = result.Listing!;
         var text = new StringBuilder($"{done}: {EventEmbedBuilder.MessageLink(message)}").AppendLine();
-        text.AppendLine($"Starts {EventEmbedBuilder.Timestamp(ev.StartDateTime, 'F')} in your time zone. Venue time zone: `{ev.TimeZoneId}`.");
+        // Only community events have a start that a member typed and should double-check.
+        if (ev.IsCommunity) text.AppendLine($"Starts {EventEmbedBuilder.Timestamp(ev.StartDateTime, 'F')} in your time zone. Venue time zone: `{ev.TimeZoneId}`.");
         if (result.MatchedAddress is not null)
         {
             text.AppendLine($"Address matched to: {Format.Sanitize(result.MatchedAddress)} (© OpenStreetMap contributors)");
@@ -186,5 +199,18 @@ public sealed partial class EventsModule
     }
 
     private static Embed? Preview(CommunityEventResult result) =>
-        result.Listing is { } listing ? EventEmbedBuilder.BuildEmbed(listing.Event, RsvpSummary.Empty) : null;
+        result.Listing is { } listing ? EventEmbedBuilder.BuildEmbed(listing.Event, RsvpSummary.Empty, listing.Message.GetRegistration()) : null;
+}
+
+/// <summary>The choices of the <c>registration</c> option.</summary>
+public enum RegistrationChoice
+{
+    [ChoiceDisplay("Accepting Registrations")]
+    Accepting,
+
+    [ChoiceDisplay("Not Accepting Registrations")]
+    NotAccepting,
+
+    [ChoiceDisplay("Unknown (clear)")]
+    Unknown,
 }

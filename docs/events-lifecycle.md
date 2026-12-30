@@ -52,7 +52,8 @@ Four background loops move events through the lifecycle. Only the first one cont
 - Each matching event is posted once per server, in that server's event channel, and recorded in
   `GuildEventMessages`. That row is what stops the bot posting the event twice.
 - The post shows the date (as a Discord timestamp, so each member sees their own time zone), the venue, the
-  Going and Interested counts with names, and a link to the event page. It has four buttons: 👀 Interested,
+  Going and Interested counts with names, and a link to the official Play! Pokémon page, plus any
+  [registration details](#registration-details) members added. It has four buttons: 👀 Interested,
   ✅ Going, ❌ Not Going and 👥 Who's going?.
 - **Order.** Each channel's posts are kept in date order: the latest event at the top and the soonest at the
   bottom, so the events coming up next are right where the channel opens. A batch of new events is posted latest
@@ -159,6 +160,18 @@ differs:
   the RSVP buttons are greyed out. "Who's going?" keeps working, and the post is deleted after the event day as usual.
   This can't be undone; add the event again instead.
 - **Time zone.** Always known. The bot refuses an event whose time zone it can't work out.
+
+## Registration details
+
+Anyone can add an event page link, a player capacity and a registration status to an event with `/events edit`, from when
+it is posted until its post is deleted, unless it was cancelled.
+
+- They are stored per server in `GuildEventMessages`, not on the shared event, so other servers don't see them and
+  PokéData refreshes don't overwrite them. The exception is a community event's link, which is stored on the event.
+- The post is redrawn straight away, keeping RSVPs. If Discord refuses the edit, the next full sync redraws it.
+- They stay with the event when its post is reordered or moved to another channel, and still show in `/events details`
+  after the post is deleted.
+- Nothing updates them automatically: "Accepting Registrations" stays until a member changes it.
 
 ## Events without a time zone
 

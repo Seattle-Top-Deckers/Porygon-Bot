@@ -77,7 +77,8 @@ public sealed partial class EventsModule(
         await RespondAsync(
             EventEmbedBuilder.BuildAttendeeList(header, attendees),
             // The full list is in the message text, so the embed shows only the counts.
-            embed: EventEmbedBuilder.BuildEmbed(listing.Event, summary with { Attendees = [] }),
+            embed: EventEmbedBuilder.BuildEmbed(
+                listing.Event, summary with { Attendees = [] }, listing.Message.GetRegistration()),
             ephemeral: true,
             allowedMentions: AllowedMentions.None);
     }

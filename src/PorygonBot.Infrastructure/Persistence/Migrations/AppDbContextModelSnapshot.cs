@@ -172,6 +172,10 @@ namespace PorygonBot.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("EventId")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("EventPageUrl")
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
                     b.Property<long>("GuildId")
                         .HasColumnType("INTEGER");
 
@@ -183,6 +187,13 @@ namespace PorygonBot.Infrastructure.Persistence.Migrations
 
                     b.Property<long>("MessageId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<int?>("RegistrationCapacity")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("RegistrationStatus")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 

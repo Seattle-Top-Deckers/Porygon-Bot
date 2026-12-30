@@ -5,8 +5,8 @@ using PorygonBot.Application.Community;
 namespace PorygonBot.Bot.Discord;
 
 /// <summary>
-/// Suggests the community events the member may change, for <c>/events edit</c> and <c>/events cancel</c>: the ones they
-/// added, or all of the server's with Manage Server. The value is the event ID.
+/// Suggests the community events the member may cancel, for <c>/events cancel</c>: the ones they added, or all of the
+/// server's with Manage Server. The value is the event ID.
 /// </summary>
 public sealed class CommunityEventAutocompleteHandler : AutocompleteHandler
 {
@@ -21,7 +21,7 @@ public sealed class CommunityEventAutocompleteHandler : AutocompleteHandler
         var communityEvents = services.GetRequiredService<CommunityEventService>();
         var typed = autocompleteInteraction.Data.Current.Value?.ToString();
 
-        var events = await communityEvents.GetEditableAsync(
+        var events = await communityEvents.GetCancellableAsync(
             context.Guild.Id, context.User.Id, CanManageAll(context.User), typed, MaxSuggestions);
 
         return AutocompletionResult.FromSuccess(events.Select(e =>
